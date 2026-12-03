@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<title>LIL-TEC 我要請假</title>
+<title>LIL-TEC 請假系統</title>
 <script src="https://static.line-scdn.net/liff/edge/2/sdk.js"></script>
 <style>
   :root {
@@ -14,7 +14,8 @@
   html, body { margin: 0; background: var(--mist); color: var(--ink);
     font-family: -apple-system, "PingFang TC", "Noto Sans TC", "Microsoft JhengHei", sans-serif; font-size: 16px; line-height: 1.6; }
   body { padding: env(safe-area-inset-top) 0 calc(24px + env(safe-area-inset-bottom)); }
-  main { max-width: 480px; margin: 0 auto; padding: 0 16px; }
+  main { max-width: 480px; margin: 0 auto; padding: 16px 16px 0; }
+  #page-leave { margin-top: -16px; }
 
   .tabs { display: flex; gap: 4px; margin: 0 -16px 16px; padding: 8px 12px; background: var(--paper); border-bottom: 1px solid var(--line);
     position: sticky; top: 0; z-index: 2; }
@@ -22,7 +23,7 @@
     background: none; border: 0; border-radius: 8px; }
   .tabs button[aria-selected="true"] { color: #fff; background: var(--navy); }
 
-  .balance { background: var(--navy); color: #fff; margin: -16px -16px 20px; padding: 24px 20px 20px; }
+  .balance { background: var(--navy); color: #fff; margin: 0 -16px 20px; padding: 24px 20px 20px; }
   .balance .hello { margin: 0 0 12px; color: #C9D6E8; font-size: 15px; }
   .balance .big { display: flex; align-items: baseline; gap: 8px; margin: 0; }
   .balance .big strong { font-size: 52px; line-height: 1; font-weight: 700; letter-spacing: -1px; }
@@ -74,11 +75,6 @@
 </head>
 <body>
 <main>
-  <nav class="tabs" id="tabs" role="tablist" hidden>
-    <button role="tab" data-page="punch" aria-selected="false">打卡</button>
-    <button role="tab" data-page="leave" aria-selected="true">請假</button>
-    <button role="tab" data-page="trip" aria-selected="false">行程</button>
-  </nav>
 
   <p class="loading" id="loading">載入中…</p>
   <p class="msg" id="msg" role="status" hidden></p>
@@ -161,7 +157,7 @@
   <!-- ========== 出勤 ========== -->
   <div id="page-punch" hidden>
     <form id="fixForm" novalidate>
-      <h1>忘記打卡補登</h1>
+      <h1>忘記打卡／更正</h1>
       <div class="field"><label for="fDate">日期</label><input type="date" id="fDate"></div>
       <div class="field">
         <label for="fType">類型與時間</label>
@@ -172,7 +168,7 @@
       </div>
       <div class="field"><label for="fReason">原因</label><textarea id="fReason" maxlength="200" placeholder="例如：直接到客戶端，忘記打卡"></textarea></div>
       <button class="submit" id="fSave" type="submit">送出補登</button>
-      <p class="hint">限 31 天內，送出後由直屬主管簽核。上下班打卡請在聊天室點選單「打卡」。</p>
+      <p class="hint">限 31 天內，送出後由直屬主管簽核。打錯卡也可以用這裡送出正確時間，核准後取代原紀錄。上下班打卡請在聊天室點選單「上班打卡」「下班打卡」。</p>
     </form>
 
     <section class="card">
@@ -192,7 +188,7 @@
   // ===== 請改成你自己的設定 =====
   const LIFF_ID = '2012614693-XYTZzFKD';
   const GAS_URL = 'https://script.google.com/macros/s/AKfycbx2kri46qIVltdSBnYxRrNfKwvwjvkyLAiuUEbSQwqhbdqDSFHjkbNIRCj3cLaE1KT7wg/exec';
-  const APP_VERSION = 'v1.2';
+  const APP_VERSION = 'v1.2.1';
   // ==============================
 
   const $ = id => document.getElementById(id);
@@ -242,14 +238,14 @@
   const pressed = group => group.querySelector('button[aria-pressed="true"]').dataset.r;
 
   // ---------- 分頁 ----------
+  const PAGE_TITLE = { leave: 'LIL-TEC 我要請假', trip: 'LIL-TEC 行程管理', punch: 'LIL-TEC 出勤打卡' };
   function showPage(page) {
     ['leave', 'trip', 'punch'].forEach(p => { $('page-' + p).hidden = p !== page; });
-    document.querySelectorAll('#tabs button').forEach(b => b.setAttribute('aria-selected', b.dataset.page === page));
+    document.title = PAGE_TITLE[page];
     hideMsg();
     if (page === 'trip') loadTrips();
     if (page === 'punch') loadPunches();
   }
-  document.querySelectorAll('#tabs button').forEach(b => b.addEventListener('click', () => showPage(b.dataset.page)));
 
   // ---------- 請假 ----------
   function preset(kind) {
@@ -407,7 +403,6 @@
         $('tWhoBox').hidden = $('pWhoBox').hidden = false;
       }
 
-      $('tabs').hidden = false;
       const qs = new URLSearchParams(location.search);
       const st = new URLSearchParams((qs.get('liff.state') || '').replace(/^[^?]*\?/, ''));
       const param = k => qs.get(k) || st.get(k);
