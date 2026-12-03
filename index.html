@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<title>請假申請</title>
+<title>LIL-TEC 我要請假</title>
 <script src="https://static.line-scdn.net/liff/edge/2/sdk.js"></script>
 <style>
   :root {
@@ -16,7 +16,13 @@
   body { padding: env(safe-area-inset-top) 0 calc(24px + env(safe-area-inset-bottom)); }
   main { max-width: 480px; margin: 0 auto; padding: 0 16px; }
 
-  .balance { background: var(--navy); color: #fff; margin: 0 -16px 20px; padding: 24px 20px 20px; }
+  .tabs { display: flex; gap: 4px; margin: 0 -16px 16px; padding: 8px 12px; background: var(--paper); border-bottom: 1px solid var(--line);
+    position: sticky; top: 0; z-index: 2; }
+  .tabs button { flex: 1; min-height: 40px; font: inherit; font-size: 15px; font-weight: 500; color: var(--muted);
+    background: none; border: 0; border-radius: 8px; }
+  .tabs button[aria-selected="true"] { color: #fff; background: var(--navy); }
+
+  .balance { background: var(--navy); color: #fff; margin: -16px -16px 20px; padding: 24px 20px 20px; }
   .balance .hello { margin: 0 0 12px; color: #C9D6E8; font-size: 15px; }
   .balance .big { display: flex; align-items: baseline; gap: 8px; margin: 0; }
   .balance .big strong { font-size: 52px; line-height: 1; font-weight: 700; letter-spacing: -1px; }
@@ -27,8 +33,9 @@
   .balance dt { font-size: 12px; color: #C9D6E8; }
   .balance dd { margin: 2px 0 0; font-size: 18px; font-weight: 500; }
 
-  form { background: var(--paper); border-radius: 14px; padding: 20px 16px; border: 1px solid var(--line); }
+  .card, form { background: var(--paper); border-radius: 14px; padding: 20px 16px; border: 1px solid var(--line); margin-bottom: 16px; }
   h1 { font-size: 20px; margin: 0 0 16px; }
+  h2 { font-size: 17px; margin: 0 0 12px; }
   label { display: block; font-size: 14px; font-weight: 500; margin: 0 0 6px; }
   .field { margin-bottom: 18px; }
   .hint { font-size: 13px; color: var(--muted); margin: 6px 0 0; }
@@ -37,95 +44,168 @@
   textarea { min-height: 76px; resize: vertical; }
   select:focus, input:focus, textarea:focus, button:focus-visible { outline: 2px solid var(--navy); outline-offset: 1px; }
   .pair { display: grid; grid-template-columns: 1.4fr 1fr; gap: 8px; }
-  .chips { display: flex; gap: 8px; margin-bottom: 18px; }
+  .duo { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+  .chips { display: flex; gap: 8px; margin-bottom: 14px; }
   .chips button { flex: 1; min-height: 40px; font: inherit; font-size: 14px; color: var(--navy);
     background: var(--mist); border: 1px solid var(--line); border-radius: 20px; }
   .chips button[aria-pressed="true"] { background: var(--navy); color: #fff; border-color: var(--navy); }
   .submit { width: 100%; min-height: 50px; font: inherit; font-weight: 700; font-size: 17px; color: #fff;
     background: var(--navy); border: 0; border-radius: 10px; }
   .submit:disabled { opacity: .5; }
+  .link { font: inherit; font-size: 14px; color: var(--navy); background: none; border: 0; padding: 6px 4px; text-decoration: underline; }
   .msg { margin: 0 0 16px; padding: 12px 14px; border-radius: 8px; font-size: 15px; }
   .msg.error { background: #FDECEA; color: var(--error); }
   .msg.ok { background: #E6F4EC; color: var(--ok); }
   .loading { text-align: center; color: var(--muted); padding: 60px 0; }
+  .empty { color: var(--muted); font-size: 14px; text-align: center; padding: 16px 0; }
+
+  .list { list-style: none; margin: 0; padding: 0; }
+  .list li { padding: 12px 0; border-top: 1px solid var(--line); }
+  .list li:first-child { border-top: 0; }
+  .row1 { display: flex; justify-content: space-between; gap: 8px; font-size: 14px; color: var(--muted); }
+  .row2 { font-weight: 500; margin-top: 2px; }
+  .row3 { font-size: 14px; color: var(--muted); margin-top: 2px; white-space: pre-wrap; }
+  .acts { margin-top: 4px; display: flex; gap: 12px; }
+  .att { display: grid; grid-template-columns: 1.3fr 1fr 1fr; gap: 6px; font-variant-numeric: tabular-nums; }
+  .att.head { font-size: 13px; color: var(--muted); padding-bottom: 6px; }
+  .tag { font-size: 12px; color: var(--warn); }
   [hidden] { display: none !important; }
 </style>
 </head>
 <body>
 <main>
+  <nav class="tabs" id="tabs" role="tablist" hidden>
+    <button role="tab" data-page="punch" aria-selected="false">打卡</button>
+    <button role="tab" data-page="leave" aria-selected="true">請假</button>
+    <button role="tab" data-page="trip" aria-selected="false">行程</button>
+  </nav>
+
   <p class="loading" id="loading">載入中…</p>
-
-  <section class="balance" id="balance" hidden aria-label="假別餘額">
-    <p class="hello" id="hello"></p>
-    <p class="big"><strong id="alDays">–</strong><span>天特休可用</span></p>
-    <p class="sub" id="alEnd"></p>
-    <dl>
-      <div><dt>事假＋家照</dt><dd id="pl">–</dd></div>
-      <div><dt>家庭照顧假</dt><dd id="fc">–</dd></div>
-      <div><dt>今年病假</dt><dd id="sick">–</dd></div>
-    </dl>
-  </section>
-
   <p class="msg" id="msg" role="status" hidden></p>
 
-  <form id="form" hidden novalidate>
-    <h1>申請請假</h1>
-    <div class="field">
-      <label for="type">假別</label>
-      <select id="type" required></select>
-      <p class="hint" id="unitHint"></p>
-    </div>
+  <!-- ========== 請假 ========== -->
+  <div id="page-leave" hidden>
+    <section class="balance" aria-label="剩餘假期">
+      <p class="hello" id="hello"></p>
+      <p class="hello" style="margin:0 0 4px">剩餘假期</p>
+      <p class="big"><strong id="alDays">–</strong><span>天特休可用</span></p>
+      <p class="sub" id="alEnd"></p>
+      <dl>
+        <div><dt>事假（含家照）</dt><dd id="pl">–</dd></div>
+        <div><dt>其中家照最多</dt><dd id="fc">–</dd></div>
+        <div><dt>今年病假</dt><dd id="sick">–</dd></div>
+      </dl>
+    </section>
 
-    <div class="chips" role="group" aria-label="快速選擇時段">
-      <button type="button" data-preset="day" aria-pressed="true">整天</button>
-      <button type="button" data-preset="am" aria-pressed="false">上午</button>
-      <button type="button" data-preset="pm" aria-pressed="false">下午</button>
-    </div>
-
-    <div class="field">
-      <label for="sDate">開始</label>
-      <div class="pair">
-        <input type="date" id="sDate" required>
-        <select id="sTime" aria-label="開始時間"></select>
+    <form id="form" novalidate>
+      <h1>我要請假</h1>
+      <div class="field">
+        <label for="type">假別</label>
+        <select id="type" required></select>
+        <p class="hint" id="unitHint"></p>
       </div>
-    </div>
-    <div class="field">
-      <label for="eDate">結束</label>
-      <div class="pair">
-        <input type="date" id="eDate" required>
-        <select id="eTime" aria-label="結束時間"></select>
+      <div class="chips" id="presets" role="group" aria-label="快速選擇時段">
+        <button type="button" data-preset="day" aria-pressed="true">整天</button>
+        <button type="button" data-preset="am" aria-pressed="false">上午</button>
+        <button type="button" data-preset="pm" aria-pressed="false">下午</button>
       </div>
-      <p class="hint">上班時間 09:00～18:00，午休 12:00～13:00。假日與國定假日會自動扣除。</p>
-    </div>
+      <div class="field">
+        <label for="sDate">開始</label>
+        <div class="pair"><input type="date" id="sDate" required><select id="sTime" aria-label="開始時間"></select></div>
+      </div>
+      <div class="field">
+        <label for="eDate">結束</label>
+        <div class="pair"><input type="date" id="eDate" required><select id="eTime" aria-label="結束時間"></select></div>
+        <p class="hint">上班時間 09:00～18:00，午休 12:00～13:00。假日與國定假日會自動扣除。</p>
+      </div>
+      <div class="field">
+        <label for="reason">事由</label>
+        <textarea id="reason" maxlength="200" placeholder="例如：家人就醫、出國旅遊"></textarea>
+      </div>
+      <div class="field">
+        <label for="agent">職務代理人</label>
+        <select id="agent"><option value="">（不需要代理人）</option></select>
+        <p class="hint">核准後系統會通知代理人。</p>
+      </div>
+      <button class="submit" id="submit" type="submit">送出申請</button>
+    </form>
+  </div>
 
-    <div class="field">
-      <label for="reason">事由</label>
-      <textarea id="reason" maxlength="200" placeholder="例如：家人就醫、出國旅遊"></textarea>
-    </div>
-    <div class="field">
-      <label for="agent">職務代理人</label>
-      <select id="agent"><option value="">（不需要代理人）</option></select>
-      <p class="hint">核准後系統會通知代理人。</p>
-    </div>
+  <!-- ========== 行程 ========== -->
+  <div id="page-trip" hidden>
+    <form id="tripForm" novalidate>
+      <h1 id="tripTitle">登錄行程</h1>
+      <div class="field"><label for="tDate">日期</label><input type="date" id="tDate"></div>
+      <div class="field">
+        <label for="tStart">時間</label>
+        <div class="duo"><select id="tStart" aria-label="開始時間"></select><select id="tEnd" aria-label="結束時間"></select></div>
+      </div>
+      <div class="field"><label for="tPlace">地點／客戶</label><input id="tPlace" maxlength="60" placeholder="例如：台積電竹科 F12"></div>
+      <div class="field"><label for="tNote">內容</label><textarea id="tNote" maxlength="200" placeholder="例如：CCTV 系統安裝驗收"></textarea></div>
+      <button class="submit" id="tSave" type="submit">儲存行程</button>
+      <button class="link" id="tCancel" type="button" hidden>取消修改</button>
+    </form>
 
-    <button class="submit" id="submit" type="submit">送出申請</button>
-  </form>
+    <section class="card">
+      <h2>查詢行程</h2>
+      <div class="chips" id="tRange">
+        <button type="button" data-r="day" aria-pressed="true">今天</button>
+        <button type="button" data-r="week" aria-pressed="false">本週</button>
+        <button type="button" data-r="month" aria-pressed="false">本月</button>
+      </div>
+      <div class="field" id="tWhoBox" hidden><label for="tWho">人員</label><select id="tWho"></select></div>
+      <ul class="list" id="tList"></ul>
+    </section>
+  </div>
+
+  <!-- ========== 出勤 ========== -->
+  <div id="page-punch" hidden>
+    <form id="fixForm" novalidate>
+      <h1>忘記打卡補登</h1>
+      <div class="field"><label for="fDate">日期</label><input type="date" id="fDate"></div>
+      <div class="field">
+        <label for="fType">類型與時間</label>
+        <div class="duo">
+          <select id="fType"><option>上班</option><option>下班</option></select>
+          <input type="time" id="fTime" value="09:00">
+        </div>
+      </div>
+      <div class="field"><label for="fReason">原因</label><textarea id="fReason" maxlength="200" placeholder="例如：直接到客戶端，忘記打卡"></textarea></div>
+      <button class="submit" id="fSave" type="submit">送出補登</button>
+      <p class="hint">限 31 天內，送出後由直屬主管簽核。上下班打卡請在聊天室點選單「打卡」。</p>
+    </form>
+
+    <section class="card">
+      <h2>出勤紀錄</h2>
+      <div class="chips" id="pRange">
+        <button type="button" data-r="week" aria-pressed="true">本週</button>
+        <button type="button" data-r="month" aria-pressed="false">本月</button>
+        <button type="button" data-r="lastmonth" aria-pressed="false">上月</button>
+      </div>
+      <div class="field" id="pWhoBox" hidden><label for="pWho">人員</label><select id="pWho"></select></div>
+      <div id="pList"></div>
+    </section>
+  </div>
 </main>
 
 <script>
   // ===== 請改成你自己的設定 =====
   const LIFF_ID = '2012614693-XYTZzFKD';
   const GAS_URL = 'https://script.google.com/macros/s/AKfycbx2kri46qIVltdSBnYxRrNfKwvwjvkyLAiuUEbSQwqhbdqDSFHjkbNIRCj3cLaE1KT7wg/exec';
+  const APP_VERSION = 'v1.2';
   // ==============================
 
   const $ = id => document.getElementById(id);
+  const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
   const UNIT_HINT = { '日': '此假別以整天為單位', '半日': '此假別以半天為單位（上午或下午）', '小時': '此假別可以小時為單位' };
-  let types = [];
+  const WK = ['日', '一', '二', '三', '四', '五', '六'];
+  let types = [], me = {}, editingTrip = null;
 
   function showMsg(text, kind) {
     const m = $('msg'); m.textContent = text; m.className = 'msg ' + kind; m.hidden = false;
     m.scrollIntoView({ behavior: 'smooth', block: 'start' });
   }
+  function hideMsg() { $('msg').hidden = true; }
 
   async function api(action, data) {
     const res = await fetch(GAS_URL, {
@@ -136,77 +216,69 @@
     return res.json();
   }
 
-  function fillTimes() {
-    const opts = [];
-    for (let h = 9; h <= 18; h++) for (const m of ['00', '30']) {
-      if (h === 18 && m === '30') continue;
-      const t = String(h).padStart(2, '0') + ':' + m;
-      opts.push(`<option value="${t}">${t}</option>`);
-    }
-    $('sTime').innerHTML = $('eTime').innerHTML = opts.join('');
+  // ---------- 日期工具（台北時間） ----------
+  const todayStr = () => new Date(Date.now() + 8 * 3600e3).toISOString().slice(0, 10);
+  const toStr = d => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+  const fromStr = s => { const [y, m, d] = s.split('-').map(Number); return new Date(y, m - 1, d); };
+  const md = s => { const d = fromStr(s); return `${d.getMonth() + 1}/${d.getDate()}（${WK[d.getDay()]}）`; };
+  function range(kind) {
+    const t = fromStr(todayStr());
+    if (kind === 'day') return [toStr(t), toStr(t)];
+    if (kind === 'week') { const s = new Date(t); s.setDate(t.getDate() - ((t.getDay() + 6) % 7)); const e = new Date(s); e.setDate(s.getDate() + 6); return [toStr(s), toStr(e)]; }
+    if (kind === 'month') return [toStr(new Date(t.getFullYear(), t.getMonth(), 1)), toStr(new Date(t.getFullYear(), t.getMonth() + 1, 0))];
+    return [toStr(new Date(t.getFullYear(), t.getMonth() - 1, 1)), toStr(new Date(t.getFullYear(), t.getMonth(), 0))];
   }
+  function timeOptions(from, to) {
+    const o = [];
+    for (let h = from; h <= to; h++) for (const m of ['00', '30']) {
+      if (h === to && m === '30') continue;
+      const t = String(h).padStart(2, '0') + ':' + m; o.push(`<option value="${t}">${t}</option>`);
+    }
+    return o.join('');
+  }
+  function pick(group, attr, val) {
+    group.querySelectorAll('button').forEach(b => b.setAttribute('aria-pressed', b.dataset[attr] === val));
+  }
+  const pressed = group => group.querySelector('button[aria-pressed="true"]').dataset.r;
 
+  // ---------- 分頁 ----------
+  function showPage(page) {
+    ['leave', 'trip', 'punch'].forEach(p => { $('page-' + p).hidden = p !== page; });
+    document.querySelectorAll('#tabs button').forEach(b => b.setAttribute('aria-selected', b.dataset.page === page));
+    hideMsg();
+    if (page === 'trip') loadTrips();
+    if (page === 'punch') loadPunches();
+  }
+  document.querySelectorAll('#tabs button').forEach(b => b.addEventListener('click', () => showPage(b.dataset.page)));
+
+  // ---------- 請假 ----------
   function preset(kind) {
     const [s, e] = { day: ['09:00', '18:00'], am: ['09:00', '12:00'], pm: ['13:00', '18:00'] }[kind];
     $('sTime').value = s; $('eTime').value = e;
     if (kind !== 'day' || !$('eDate').value || $('eDate').value < $('sDate').value) $('eDate').value = $('sDate').value;
-    document.querySelectorAll('.chips button').forEach(b => b.setAttribute('aria-pressed', b.dataset.preset === kind));
+    pick($('presets'), 'preset', kind);
   }
-
   function renderBalance(name, b) {
     $('hello').textContent = name + '，您好';
-    if (b) {
-      $('alDays').textContent = b.alDays;
-      $('alEnd').textContent = b.carryDays > 0
-        ? `其中 ${b.carryDays} 天為上期遞延，請於 ${b.alEnd} 前休完`
-        : (b.alEnd ? `本期特休期間至 ${b.alEnd}` : '');
-      $('pl').textContent = b.plHours + ' 小時';
-      $('fc').textContent = b.fcHours + ' 小時';
-      $('sick').textContent = b.sickDays + ' 天';
-    }
-    $('balance').hidden = false;
+    if (!b) return;
+    $('alDays').textContent = b.alDays;
+    $('alEnd').textContent = b.carryDays > 0 ? `其中 ${b.carryDays} 天為上期遞延，請於 ${b.alEnd} 前休完`
+      : (b.alEnd ? `本期特休期間至 ${b.alEnd}` : '');
+    $('pl').textContent = b.plHours + ' 小時';
+    $('fc').textContent = Math.min(b.fcHours, b.plHours) + ' 小時';
+    $('sick').textContent = b.sickDays + ' 天';
   }
-
-  async function init() {
-    try {
-      await liff.init({ liffId: LIFF_ID });
-      if (!liff.isLoggedIn()) { liff.login(); return; }
-      const d = await api('init');
-      $('loading').hidden = true;
-      if (!d.ok) { showMsg(d.error, 'error'); return; }
-
-      types = d.types;
-      $('type').innerHTML = '<option value="">請選擇</option>' +
-        types.map(t => `<option value="${t.code}">${t.name}</option>`).join('');
-      renderBalance(d.name, d.balance);
-      $('agent').innerHTML = '<option value="">（不需要代理人）</option>' +
-        (d.colleagues || []).map(c => `<option value="${c.value}">${c.label}</option>`).join('');
-
-      fillTimes();
-      const today = new Date(Date.now() + 8 * 3600e3).toISOString().slice(0, 10);
-      $('sDate').value = $('eDate').value = today;
-      preset('day');
-      $('form').hidden = false;
-    } catch (err) {
-      $('loading').hidden = true;
-      showMsg('無法載入，請關閉頁面後重新開啟。（' + err.message + '）', 'error');
-    }
-  }
-
   $('type').addEventListener('change', () => {
     const t = types.find(x => x.code === $('type').value);
     $('unitHint').textContent = t ? UNIT_HINT[t.minUnit] || '' : '';
   });
-  document.querySelectorAll('.chips button').forEach(b => b.addEventListener('click', () => preset(b.dataset.preset)));
+  document.querySelectorAll('#presets button').forEach(b => b.addEventListener('click', () => preset(b.dataset.preset)));
   $('sDate').addEventListener('change', () => { if ($('eDate').value < $('sDate').value) $('eDate').value = $('sDate').value; });
-
   $('form').addEventListener('submit', async e => {
-    e.preventDefault();
-    $('msg').hidden = true;
+    e.preventDefault(); hideMsg();
     if (!$('type').value) { showMsg('請選擇假別。', 'error'); return; }
     const start = `${$('sDate').value}T${$('sTime').value}`, end = `${$('eDate').value}T${$('eTime').value}`;
     if (end <= start) { showMsg('結束時間必須晚於開始時間。', 'error'); return; }
-
     $('submit').disabled = true; $('submit').textContent = '送出中…';
     try {
       const r = await api('apply', { type: $('type').value, start, end, reason: $('reason').value, agent: $('agent').value });
@@ -214,13 +286,140 @@
       $('form').hidden = true;
       showMsg(`已送出，共 ${r.hours} 小時，單號 ${r.id}。` + (r.notified ? '已通知主管簽核，結果會用 LINE 通知您。' : '尚未設定簽核人，請通知 HR。'), 'ok');
       setTimeout(() => { if (liff.isInClient()) liff.closeWindow(); }, 3000);
-    } catch (err) {
-      showMsg('送出失敗，請檢查網路後再試一次。', 'error');
-    } finally {
-      $('submit').disabled = false; $('submit').textContent = '送出申請';
-    }
+    } catch (err) { showMsg('送出失敗，請檢查網路後再試一次。', 'error'); }
+    finally { $('submit').disabled = false; $('submit').textContent = '送出申請'; }
   });
 
+  // ---------- 行程 ----------
+  function resetTripForm() {
+    editingTrip = null;
+    $('tripTitle').textContent = '登錄行程'; $('tSave').textContent = '儲存行程'; $('tCancel').hidden = true;
+    $('tDate').value = todayStr(); $('tStart').value = '09:00'; $('tEnd').value = '12:00';
+    $('tPlace').value = ''; $('tNote').value = '';
+  }
+  async function loadTrips() {
+    const [from, to] = range(pressed($('tRange')));
+    const who = me.viewAll ? $('tWho').value : '';
+    $('tList').innerHTML = '<li class="empty">讀取中…</li>';
+    try {
+      const r = await api('trips', { from, to, who });
+      if (!r.ok) { $('tList').innerHTML = `<li class="empty">${esc(r.error)}</li>`; return; }
+      if (!r.trips.length) { $('tList').innerHTML = '<li class="empty">這段期間沒有行程</li>'; return; }
+      const showName = who && who !== me.empId;
+      $('tList').innerHTML = r.trips.map(t => `
+        <li>
+          <div class="row1"><span>${md(t.date)} ${esc(t.start)}–${esc(t.end)}</span><span>${showName ? esc(t.name) : ''}</span></div>
+          <div class="row2">${esc(t.place)}</div>
+          ${t.note ? `<div class="row3">${esc(t.note)}</div>` : ''}
+          ${t.mine ? `<div class="acts"><button class="link" data-edit="${esc(t.id)}">修改</button><button class="link" data-del="${esc(t.id)}">刪除</button></div>` : ''}
+        </li>`).join('');
+      $('tList').querySelectorAll('[data-edit]').forEach(b => b.addEventListener('click', () => {
+        const t = r.trips.find(x => x.id === b.dataset.edit);
+        editingTrip = t.id;
+        $('tripTitle').textContent = '修改行程'; $('tSave').textContent = '儲存修改'; $('tCancel').hidden = false;
+        $('tDate').value = t.date; $('tStart').value = t.start; $('tEnd').value = t.end; $('tPlace').value = t.place; $('tNote').value = t.note || '';
+        $('tripForm').scrollIntoView({ behavior: 'smooth' });
+      }));
+      $('tList').querySelectorAll('[data-del]').forEach(b => b.addEventListener('click', async () => {
+        if (!confirm('確定刪除這筆行程？')) return;
+        const d = await api('tripDelete', { id: b.dataset.del });
+        if (!d.ok) { showMsg(d.error, 'error'); return; }
+        loadTrips();
+      }));
+    } catch (err) { $('tList').innerHTML = '<li class="empty">讀取失敗，請稍後再試</li>'; }
+  }
+  $('tripForm').addEventListener('submit', async e => {
+    e.preventDefault(); hideMsg();
+    if ($('tEnd').value <= $('tStart').value) { showMsg('結束時間必須晚於開始時間。', 'error'); return; }
+    if (!$('tPlace').value.trim()) { showMsg('請填寫地點或客戶。', 'error'); return; }
+    $('tSave').disabled = true;
+    try {
+      const r = await api('tripSave', { id: editingTrip, date: $('tDate').value, start: $('tStart').value, end: $('tEnd').value, place: $('tPlace').value, note: $('tNote').value });
+      if (!r.ok) { showMsg(r.error, 'error'); return; }
+      showMsg(editingTrip ? '行程已修改。' : '行程已儲存。', 'ok');
+      resetTripForm(); loadTrips();
+    } catch (err) { showMsg('儲存失敗，請檢查網路後再試一次。', 'error'); }
+    finally { $('tSave').disabled = false; }
+  });
+  $('tCancel').addEventListener('click', resetTripForm);
+  document.querySelectorAll('#tRange button').forEach(b => b.addEventListener('click', () => { pick($('tRange'), 'r', b.dataset.r); loadTrips(); }));
+  $('tWho').addEventListener('change', loadTrips);
+
+  // ---------- 出勤 ----------
+  async function loadPunches() {
+    const [from, to] = range(pressed($('pRange')));
+    const who = me.viewAll ? $('pWho').value : '';
+    $('pList').innerHTML = '<p class="empty">讀取中…</p>';
+    try {
+      const r = await api('punches', { from, to, who });
+      if (!r.ok) { $('pList').innerHTML = `<p class="empty">${esc(r.error)}</p>`; return; }
+      if (!r.days.length) { $('pList').innerHTML = '<p class="empty">沒有紀錄</p>'; return; }
+      const showName = who && who !== me.empId;
+      $('pList').innerHTML = '<div class="att head"><span>日期</span><span>上班</span><span>下班</span></div><ul class="list">' +
+        r.days.map(d => `<li><div class="att"><span>${md(d.date)}${showName ? `<br><small>${esc(d.name)}</small>` : ''}</span>
+          <span>${esc(d.in) || '—'}</span><span>${esc(d.out) || '—'}</span></div>
+          ${d.pending ? '<div class="tag">有補登簽核中</div>' : ''}</li>`).join('') + '</ul>';
+    } catch (err) { $('pList').innerHTML = '<p class="empty">讀取失敗，請稍後再試</p>'; }
+  }
+  $('fixForm').addEventListener('submit', async e => {
+    e.preventDefault(); hideMsg();
+    if (!$('fReason').value.trim()) { showMsg('請填寫補登原因。', 'error'); return; }
+    $('fSave').disabled = true;
+    try {
+      const r = await api('punchFix', { date: $('fDate').value, type: $('fType').value, time: $('fTime').value, reason: $('fReason').value });
+      if (!r.ok) { showMsg(r.error, 'error'); return; }
+      showMsg(`補登已送出，單號 ${r.id}。` + (r.notified ? '已通知主管簽核。' : '尚未設定簽核人，請通知 HR。'), 'ok');
+      $('fReason').value = ''; loadPunches();
+    } catch (err) { showMsg('送出失敗，請檢查網路後再試一次。', 'error'); }
+    finally { $('fSave').disabled = false; }
+  });
+  $('fType').addEventListener('change', () => { $('fTime').value = $('fType').value === '下班' ? '18:00' : '09:00'; });
+  document.querySelectorAll('#pRange button').forEach(b => b.addEventListener('click', () => { pick($('pRange'), 'r', b.dataset.r); loadPunches(); }));
+  $('pWho').addEventListener('change', loadPunches);
+
+  // ---------- 初始化 ----------
+  async function init() {
+    try {
+      await liff.init({ liffId: LIFF_ID });
+      if (!liff.isLoggedIn()) { liff.login(); return; }
+      const d = await api('init');
+      $('loading').hidden = true;
+      if (!d.ok) { showMsg(d.error, 'error'); return; }
+      me = d;
+
+      types = d.types;
+      $('type').innerHTML = '<option value="">請選擇</option>' + types.map(t => `<option value="${esc(t.code)}">${esc(t.name)}</option>`).join('');
+      renderBalance(d.name, d.balance);
+      $('agent').innerHTML = '<option value="">（不需要代理人）</option>' +
+        (d.colleagues || []).map(c => `<option value="${esc(c.value)}">${esc(c.label)}</option>`).join('');
+      $('sTime').innerHTML = $('eTime').innerHTML = timeOptions(9, 18);
+      $('sDate').value = $('eDate').value = todayStr();
+      preset('day');
+
+      $('tStart').innerHTML = $('tEnd').innerHTML = timeOptions(7, 22);
+      resetTripForm();
+      $('fDate').value = todayStr(); $('fDate').max = todayStr();
+
+      if (d.viewAll) {
+        const opts = `<option value="${esc(d.empId)}">我自己</option><option value="all">全部人員</option>` +
+          (d.people || []).filter(p => p.id !== d.empId).map(p => `<option value="${esc(p.id)}">${esc(p.label)}</option>`).join('');
+        $('tWho').innerHTML = $('pWho').innerHTML = opts;
+        $('tWhoBox').hidden = $('pWhoBox').hidden = false;
+      }
+
+      $('tabs').hidden = false;
+      const qs = new URLSearchParams(location.search);
+      const st = new URLSearchParams((qs.get('liff.state') || '').replace(/^[^?]*\?/, ''));
+      const param = k => qs.get(k) || st.get(k);
+      const page = param('page'), r = param('r'), who = param('who');
+      if (r) { ['tRange', 'pRange'].forEach(g => { if ($(g).querySelector(`[data-r="${r}"]`)) pick($(g), 'r', r); }); }
+      if (who && d.viewAll) { ['tWho', 'pWho'].forEach(g => { if ($(g).querySelector(`option[value="${who}"]`)) $(g).value = who; }); }
+      showPage(['trip', 'punch'].includes(page) ? page : 'leave');
+    } catch (err) {
+      $('loading').hidden = true;
+      showMsg('無法載入，請關閉頁面後重新開啟。（' + err.message + '）', 'error');
+    }
+  }
   init();
 </script>
 </body>
