@@ -139,11 +139,12 @@
       <div class="field"><label for="tPlace">地點／客戶</label><input id="tPlace" maxlength="60" placeholder="例如：台積電竹科 F12"></div>
       <div class="field"><label for="tNote">內容</label><textarea id="tNote" maxlength="200" placeholder="例如：CCTV 系統安裝驗收"></textarea></div>
       <button class="submit" id="tSave" type="submit">儲存行程</button>
+      <p class="hint" id="tViewHint" hidden></p>
       <button class="link" id="tCancel" type="button" hidden>取消修改</button>
     </form>
 
-    <section class="card">
-      <h2>查詢行程</h2>
+    <section class="card" id="tripCard">
+      <h2 id="tripCardTitle">查詢行程</h2>
       <div class="chips" id="tRange">
         <button type="button" data-r="day" aria-pressed="true">今天</button>
         <button type="button" data-r="week" aria-pressed="false">本週</button>
@@ -171,7 +172,7 @@
       <p class="hint">限 31 天內，送出後由直屬主管簽核。打錯卡也可以用這裡送出正確時間，核准後取代原紀錄。上下班打卡請在聊天室點選單「上班打卡」「下班打卡」。</p>
     </form>
 
-    <section class="card">
+    <section class="card" id="punchCard">
       <h2>出勤紀錄</h2>
       <div class="chips" id="pRange">
         <button type="button" data-r="week" aria-pressed="true">本週</button>
@@ -188,7 +189,7 @@
   // ===== 請改成你自己的設定 =====
   const LIFF_ID = '2012614693-XYTZzFKD';
   const GAS_URL = 'https://script.google.com/macros/s/AKfycbx2kri46qIVltdSBnYxRrNfKwvwjvkyLAiuUEbSQwqhbdqDSFHjkbNIRCj3cLaE1KT7wg/exec';
-  const APP_VERSION = 'v1.2.1';
+  const APP_VERSION = 'v1.2.2';
   // ==============================
 
   const $ = id => document.getElementById(id);
@@ -220,6 +221,7 @@
   function range(kind) {
     const t = fromStr(todayStr());
     if (kind === 'day') return [toStr(t), toStr(t)];
+    if (kind === 'upcoming') { const e = new Date(t); e.setDate(t.getDate() + 90); return [toStr(t), toStr(e)]; }
     if (kind === 'week') { const s = new Date(t); s.setDate(t.getDate() - ((t.getDay() + 6) % 7)); const e = new Date(s); e.setDate(s.getDate() + 6); return [toStr(s), toStr(e)]; }
     if (kind === 'month') return [toStr(new Date(t.getFullYear(), t.getMonth(), 1)), toStr(new Date(t.getFullYear(), t.getMonth() + 1, 0))];
     return [toStr(new Date(t.getFullYear(), t.getMonth() - 1, 1)), toStr(new Date(t.getFullYear(), t.getMonth(), 0))];
@@ -236,15 +238,38 @@
     group.querySelectorAll('button').forEach(b => b.setAttribute('aria-pressed', b.dataset[attr] === val));
   }
   const pressed = group => group.querySelector('button[aria-pressed="true"]').dataset.r;
+  let tripView = 'new', tripRange = 'day';
 
   // ---------- 分頁 ----------
-  const PAGE_TITLE = { leave: 'LIL-TEC 我要請假', trip: 'LIL-TEC 行程管理', punch: 'LIL-TEC 出勤打卡' };
-  function showPage(page) {
+  /**
+   * 依選單傳入的參數決定只顯示哪一個功能：
+   *  行程：無參數＝新增行程；r=day/week/month＝該範圍清單；v=edit＝修改行程；who=all＝全員行程
+   *  出勤：無參數＝忘記打卡；r＝出勤紀錄；who=all＝全員出勤
+   */
+  function showPage(page, opt) {
     ['leave', 'trip', 'punch'].forEach(p => { $('page-' + p).hidden = p !== page; });
-    document.title = PAGE_TITLE[page];
     hideMsg();
-    if (page === 'trip') loadTrips();
-    if (page === 'punch') loadPunches();
+    if (page === 'leave') { document.title = 'LIL-TEC 我要請假'; return; }
+    if (page === 'trip') {
+      const R = { day: '今日行程', week: '本週行程', month: '本月行程' };
+      tripView = opt.who === 'all' ? 'all' : opt.v === 'edit' ? 'edit' : R[opt.r] ? 'list' : 'new';
+      tripRange = tripView === 'edit' ? 'upcoming' : (opt.r || 'day');
+      const title = { new: '新增行程', edit: '修改行程', all: '全員行程', list: R[tripRange] }[tripView];
+      document.title = 'LIL-TEC ' + title;
+      $('tripForm').hidden = tripView !== 'new';
+      $('tripCard').hidden = tripView === 'new';
+      $('tRange').hidden = tripView !== 'all';
+      $('tWhoBox').hidden = !(me.viewAll && (tripView === 'all' || tripView === 'list'));
+      $('tripCardTitle').textContent = tripView === 'edit' ? '今天以後的行程（點「修改」編輯）' : title;
+      if (tripView !== 'new') loadTrips();
+      return;
+    }
+    const all = opt.who === 'all', rec = all || !!opt.r;
+    document.title = 'LIL-TEC ' + (all ? '全員出勤' : rec ? '出勤紀錄' : '忘記打卡');
+    $('fixForm').hidden = rec;
+    $('punchCard').hidden = !rec;
+    $('pWhoBox').hidden = !(me.viewAll && all);
+    if (rec) loadPunches();
   }
 
   // ---------- 請假 ----------
@@ -294,8 +319,8 @@
     $('tPlace').value = ''; $('tNote').value = '';
   }
   async function loadTrips() {
-    const [from, to] = range(pressed($('tRange')));
-    const who = me.viewAll ? $('tWho').value : '';
+    const [from, to] = range(tripView === 'all' ? pressed($('tRange')) : tripRange);
+    const who = me.viewAll && !$('tWhoBox').hidden ? $('tWho').value : '';
     $('tList').innerHTML = '<li class="empty">讀取中…</li>';
     try {
       const r = await api('trips', { from, to, who });
@@ -313,6 +338,7 @@
         const t = r.trips.find(x => x.id === b.dataset.edit);
         editingTrip = t.id;
         $('tripTitle').textContent = '修改行程'; $('tSave').textContent = '儲存修改'; $('tCancel').hidden = false;
+        $('tripForm').hidden = false;
         $('tDate').value = t.date; $('tStart').value = t.start; $('tEnd').value = t.end; $('tPlace').value = t.place; $('tNote').value = t.note || '';
         $('tripForm').scrollIntoView({ behavior: 'smooth' });
       }));
@@ -333,18 +359,21 @@
       const r = await api('tripSave', { id: editingTrip, date: $('tDate').value, start: $('tStart').value, end: $('tEnd').value, place: $('tPlace').value, note: $('tNote').value });
       if (!r.ok) { showMsg(r.error, 'error'); return; }
       showMsg(editingTrip ? '行程已修改。' : '行程已儲存。', 'ok');
-      resetTripForm(); loadTrips();
+      const wasEdit = !!editingTrip;
+      resetTripForm();
+      if (wasEdit && tripView !== 'new') $('tripForm').hidden = true;
+      if (tripView !== 'new') loadTrips();
     } catch (err) { showMsg('儲存失敗，請檢查網路後再試一次。', 'error'); }
     finally { $('tSave').disabled = false; }
   });
-  $('tCancel').addEventListener('click', resetTripForm);
+  $('tCancel').addEventListener('click', () => { resetTripForm(); if (tripView !== 'new') $('tripForm').hidden = true; });
   document.querySelectorAll('#tRange button').forEach(b => b.addEventListener('click', () => { pick($('tRange'), 'r', b.dataset.r); loadTrips(); }));
   $('tWho').addEventListener('change', loadTrips);
 
   // ---------- 出勤 ----------
   async function loadPunches() {
     const [from, to] = range(pressed($('pRange')));
-    const who = me.viewAll ? $('pWho').value : '';
+    const who = me.viewAll && !$('pWhoBox').hidden ? $('pWho').value : '';
     $('pList').innerHTML = '<p class="empty">讀取中…</p>';
     try {
       const r = await api('punches', { from, to, who });
@@ -365,7 +394,7 @@
       const r = await api('punchFix', { date: $('fDate').value, type: $('fType').value, time: $('fTime').value, reason: $('fReason').value });
       if (!r.ok) { showMsg(r.error, 'error'); return; }
       showMsg(`補登已送出，單號 ${r.id}。` + (r.notified ? '已通知主管簽核。' : '尚未設定簽核人，請通知 HR。'), 'ok');
-      $('fReason').value = ''; loadPunches();
+      $('fReason').value = '';
     } catch (err) { showMsg('送出失敗，請檢查網路後再試一次。', 'error'); }
     finally { $('fSave').disabled = false; }
   });
@@ -400,16 +429,15 @@
         const opts = `<option value="${esc(d.empId)}">我自己</option><option value="all">全部人員</option>` +
           (d.people || []).filter(p => p.id !== d.empId).map(p => `<option value="${esc(p.id)}">${esc(p.label)}</option>`).join('');
         $('tWho').innerHTML = $('pWho').innerHTML = opts;
-        $('tWhoBox').hidden = $('pWhoBox').hidden = false;
       }
 
       const qs = new URLSearchParams(location.search);
       const st = new URLSearchParams((qs.get('liff.state') || '').replace(/^[^?]*\?/, ''));
       const param = k => qs.get(k) || st.get(k);
-      const page = param('page'), r = param('r'), who = param('who');
+      const page = param('page'), r = param('r'), who = param('who'), v = param('v');
       if (r) { ['tRange', 'pRange'].forEach(g => { if ($(g).querySelector(`[data-r="${r}"]`)) pick($(g), 'r', r); }); }
       if (who && d.viewAll) { ['tWho', 'pWho'].forEach(g => { if ($(g).querySelector(`option[value="${who}"]`)) $(g).value = who; }); }
-      showPage(['trip', 'punch'].includes(page) ? page : 'leave');
+      showPage(['trip', 'punch'].includes(page) ? page : 'leave', { r, who: d.viewAll ? who : '', v });
     } catch (err) {
       $('loading').hidden = true;
       showMsg('無法載入，請關閉頁面後重新開啟。（' + err.message + '）', 'error');
