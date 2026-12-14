@@ -86,6 +86,7 @@
       <p class="hello" style="margin:0 0 4px">剩餘假期</p>
       <p class="big"><strong id="alDays">–</strong><span>天特休可用</span></p>
       <p class="sub" id="alEnd"></p>
+      <p class="sub" id="alHire" style="margin-top:-10px"></p>
       <dl>
         <div><dt>事假（含家照）</dt><dd id="pl">–</dd></div>
         <div><dt>其中家照最多</dt><dd id="fc">–</dd></div>
@@ -189,7 +190,7 @@
   // ===== 請改成你自己的設定 =====
   const LIFF_ID = '2012614693-XYTZzFKD';
   const GAS_URL = 'https://script.google.com/macros/s/AKfycbx2kri46qIVltdSBnYxRrNfKwvwjvkyLAiuUEbSQwqhbdqDSFHjkbNIRCj3cLaE1KT7wg/exec';
-  const APP_VERSION = 'v1.2.2';
+  const APP_VERSION = 'v1.3.0';
   // ==============================
 
   const $ = id => document.getElementById(id);
@@ -283,8 +284,12 @@
     $('hello').textContent = name + '，您好';
     if (!b) return;
     $('alDays').textContent = b.alDays;
-    $('alEnd').textContent = b.carryDays > 0 ? `其中 ${b.carryDays} 天為上期遞延，請於 ${b.alEnd} 前休完`
-      : (b.alEnd ? `本期特休期間至 ${b.alEnd}` : '');
+    if (b.year) {
+      $('alEnd').textContent = `今年已休 ${b.used} 天｜${b.year} 特休 ${b.ent} 天｜${b.year - 1} 遞延 ${b.carry} 天`;
+      $('alHire').textContent = `到職日 ${b.hire}（年資 ${b.tenure}）・依到職日應得 ${b.anniv} 天・離職時依到職日結算多退少補`;
+    } else {
+      $('alEnd').textContent = b.alEnd ? `本期特休期間至 ${b.alEnd}` : '';
+    }
     $('pl').textContent = b.plHours + ' 小時';
     $('fc').textContent = Math.min(b.fcHours, b.plHours) + ' 小時';
     $('sick').textContent = b.sickDays + ' 天';
