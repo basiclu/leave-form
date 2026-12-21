@@ -71,6 +71,25 @@
   .att.head { font-size: 13px; color: var(--muted); padding-bottom: 6px; }
   .tag { font-size: 12px; color: var(--warn); }
   [hidden] { display: none !important; }
+
+  /* 請假表單：壓縮成一個畫面 */
+  #form { padding: 16px 14px; }
+  #form h1 { font-size: 19px; margin-bottom: 10px; }
+  #form .field { margin-bottom: 10px; }
+  #form label { margin-bottom: 3px; }
+  #form select, #form input, #form textarea { min-height: 40px; padding: 7px 10px; }
+  #form textarea { min-height: 44px; height: 44px; overflow: hidden; }
+  #form .hint { font-size: 12px; line-height: 1.45; margin-top: 3px; }
+  #form .chips { margin-bottom: 10px; }
+  #form .chips button { min-height: 36px; }
+  #form .submit { min-height: 46px; }
+  .quote { display: flex; flex-wrap: wrap; gap: 0 6px; margin: 0 0 10px; padding: 7px 10px; border-radius: 8px;
+    background: #EAF1FA; color: var(--navy); font-size: 13px; font-weight: 600; line-height: 1.45; }
+  .quote .after { font-weight: 500; color: var(--ink); }
+  .quote .after::before { content: '｜'; color: var(--muted); }
+  .quote.warn .after, .quote.err { color: var(--error); }
+  .quote.err { background: #FDECEA; font-weight: 500; }
+  .quote.wait { color: var(--muted); font-weight: 500; }
 </style>
 </head>
 <body>
@@ -116,6 +135,7 @@
         <div class="pair"><input type="date" id="eDate" required><select id="eTime" aria-label="結束時間"></select></div>
         <p class="hint">上班時間 09:00～18:00，午休 12:00～13:00。假日與國定假日會自動扣除。</p>
       </div>
+      <p class="quote wait" id="quote" role="status" aria-live="polite">選擇假別與時間後顯示本次請假時數</p>
       <div class="field">
         <label for="reason">事由</label>
         <textarea id="reason" maxlength="200" placeholder="例如：家人就醫、出國旅遊"></textarea>
@@ -191,7 +211,7 @@
   // ===== 請改成你自己的設定 =====
   const LIFF_ID = '2012614693-XYTZzFKD';
   const GAS_URL = 'https://script.google.com/macros/s/AKfycbx2kri46qIVltdSBnYxRrNfKwvwjvkyLAiuUEbSQwqhbdqDSFHjkbNIRCj3cLaE1KT7wg/exec';
-  const APP_VERSION = 'v1.4.0';
+  const APP_VERSION = 'v1.4.1';
   // ==============================
 
   const $ = id => document.getElementById(id);
@@ -320,6 +340,30 @@
     finally { $('submit').disabled = false; $('submit').textContent = editingLeave ? '送出修改' : '送出申請'; }
   });
 
+  /** 本次請假時數：表單一有變動就向後端試算（與送出時同一套規則） */
+  let quoteSeq = 0, quoteTimer = null;
+  function requestQuote() {
+    clearTimeout(quoteTimer);
+    quoteTimer = setTimeout(async () => {
+      const q = $('quote'), seq = ++quoteSeq;
+      if (!$('type').value) { q.className = 'quote wait'; q.textContent = '選擇假別與時間後顯示本次請假時數'; return; }
+      const start = `${$('sDate').value}T${$('sTime').value}`, end = `${$('eDate').value}T${$('eTime').value}`;
+      if (end <= start) { q.className = 'quote err'; q.textContent = '結束時間必須晚於開始時間'; return; }
+      q.className = 'quote wait'; q.textContent = '計算中…';
+      try {
+        const r = await api('quote', { type: $('type').value, start, end, editId: editingLeave });
+        if (seq !== quoteSeq) return;
+        if (!r.ok && r.error === '不支援的動作') { q.className = 'quote wait'; q.textContent = '送出後顯示請假時數'; return; }
+        if (!r.ok) { q.className = 'quote err'; q.textContent = r.error; return; }
+        q.className = 'quote' + (r.warn ? ' warn' : '');
+        q.innerHTML = `<span>本次請假 ${esc(r.hoursText)}</span>` + (r.after ? `<span class="after">${esc(r.after)}</span>` : '');
+      } catch (err) { if (seq === quoteSeq) { q.className = 'quote wait'; q.textContent = '暫時無法計算，送出時會再檢查'; } }
+    }, 350);
+  }
+  ['type', 'sDate', 'sTime', 'eDate', 'eTime'].forEach(id => $(id).addEventListener('change', requestQuote));
+  document.querySelectorAll('#presets button').forEach(b => b.addEventListener('click', requestQuote));
+  $('reason').addEventListener('input', () => { const t = $('reason'); t.style.height = '44px'; t.style.height = Math.max(44, t.scrollHeight + 2) + 'px'; });
+
   /** 「我的假單」的修改／重新申請：帶入原本的內容 */
   async function loadLeaveForEdit(id, isEdit) {
     const r = await api('request', { id });
@@ -342,6 +386,7 @@
     }
     $('editHint').hidden = false;
     document.title = 'LIL-TEC ' + $('formTitle').textContent;
+    requestQuote();
   }
 
   // ---------- 行程 ----------
