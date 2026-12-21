@@ -95,7 +95,8 @@
     </section>
 
     <form id="form" novalidate>
-      <h1>我要請假</h1>
+      <h1 id="formTitle">我要請假</h1>
+      <p class="hint" id="editHint" style="margin:-8px 0 16px" hidden></p>
       <div class="field">
         <label for="type">假別</label>
         <select id="type" required></select>
@@ -190,14 +191,14 @@
   // ===== 請改成你自己的設定 =====
   const LIFF_ID = '2012614693-XYTZzFKD';
   const GAS_URL = 'https://script.google.com/macros/s/AKfycbx2kri46qIVltdSBnYxRrNfKwvwjvkyLAiuUEbSQwqhbdqDSFHjkbNIRCj3cLaE1KT7wg/exec';
-  const APP_VERSION = 'v1.3.0';
+  const APP_VERSION = 'v1.4.0';
   // ==============================
 
   const $ = id => document.getElementById(id);
   const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
   const UNIT_HINT = { '日': '此假別以整天為單位', '半日': '此假別以半天為單位（上午或下午）', '小時': '此假別可以小時為單位' };
   const WK = ['日', '一', '二', '三', '四', '五', '六'];
-  let types = [], me = {}, editingTrip = null;
+  let types = [], me = {}, editingTrip = null, editingLeave = null;
 
   function showMsg(text, kind) {
     const m = $('msg'); m.textContent = text; m.className = 'msg ' + kind; m.hidden = false;
@@ -307,14 +308,41 @@
     if (end <= start) { showMsg('結束時間必須晚於開始時間。', 'error'); return; }
     $('submit').disabled = true; $('submit').textContent = '送出中…';
     try {
-      const r = await api('apply', { type: $('type').value, start, end, reason: $('reason').value, agent: $('agent').value });
+      const r = await api('apply', { type: $('type').value, start, end, reason: $('reason').value, agent: $('agent').value, editId: editingLeave });
       if (!r.ok) { showMsg(r.error, 'error'); return; }
       $('form').hidden = true;
-      showMsg(`已送出，共 ${r.hours} 小時，單號 ${r.id}。` + (r.notified ? '已通知主管簽核，結果會用 LINE 通知您。' : '尚未設定簽核人，請通知 HR。'), 'ok');
+      const head = r.orig
+        ? `修改已送出，共 ${r.hoursText || r.hours + ' 小時'}，新單號 ${r.id}。` + (r.origApproved ? `核准前原假單 ${r.orig} 仍然有效。` : `原假單 ${r.orig} 已作廢。`)
+        : `已送出，共 ${r.hoursText || r.hours + ' 小時'}，單號 ${r.id}。`;
+      showMsg(head + (r.notified ? '已通知主管簽核，結果會用 LINE 通知您。' : '尚未設定簽核人，請通知 HR。'), 'ok');
       setTimeout(() => { if (liff.isInClient()) liff.closeWindow(); }, 3000);
     } catch (err) { showMsg('送出失敗，請檢查網路後再試一次。', 'error'); }
-    finally { $('submit').disabled = false; $('submit').textContent = '送出申請'; }
+    finally { $('submit').disabled = false; $('submit').textContent = editingLeave ? '送出修改' : '送出申請'; }
   });
+
+  /** 「我的假單」的修改／重新申請：帶入原本的內容 */
+  async function loadLeaveForEdit(id, isEdit) {
+    const r = await api('request', { id });
+    if (!r.ok) { showMsg(r.error, 'error'); return; }
+    $('type').value = r.type; $('type').dispatchEvent(new Event('change'));
+    if (r.start) { $('sDate').value = r.start.slice(0, 10); $('sTime').value = r.start.slice(11, 16); }
+    if (r.end) { $('eDate').value = r.end.slice(0, 10); $('eTime').value = r.end.slice(11, 16); }
+    pick($('presets'), 'preset', '');
+    $('reason').value = r.reason; $('agent').value = r.agent;
+    if (isEdit && r.editable) {
+      editingLeave = r.id;
+      $('formTitle').textContent = `修改假單 ${r.id}`;
+      $('editHint').textContent = r.status === '核准'
+        ? '這張假單已核准，修改後需重新簽核；新的核准前，原假單仍然有效。'
+        : '這張假單尚未簽核，修改後原申請作廢，主管會收到新的簽核通知。';
+      $('submit').textContent = '送出修改';
+    } else {
+      $('formTitle').textContent = '重新申請';
+      $('editHint').textContent = isEdit ? '這張假單已無法修改，以下為原內容，可重新申請。' : `以下帶入 ${r.id} 的內容，確認後送出。`;
+    }
+    $('editHint').hidden = false;
+    document.title = 'LIL-TEC ' + $('formTitle').textContent;
+  }
 
   // ---------- 行程 ----------
   function resetTripForm() {
@@ -443,6 +471,8 @@
       if (r) { ['tRange', 'pRange'].forEach(g => { if ($(g).querySelector(`[data-r="${r}"]`)) pick($(g), 'r', r); }); }
       if (who && d.viewAll) { ['tWho', 'pWho'].forEach(g => { if ($(g).querySelector(`option[value="${who}"]`)) $(g).value = who; }); }
       showPage(['trip', 'punch'].includes(page) ? page : 'leave', { r, who: d.viewAll ? who : '', v });
+      const editId = param('edit'), copyId = param('copy');
+      if ((!page || page === 'leave') && (editId || copyId)) await loadLeaveForEdit(editId || copyId, !!editId);
     } catch (err) {
       $('loading').hidden = true;
       showMsg('無法載入，請關閉頁面後重新開啟。（' + err.message + '）', 'error');
