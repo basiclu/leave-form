@@ -72,17 +72,19 @@
   .tag { font-size: 12px; color: var(--warn); }
   [hidden] { display: none !important; }
 
-  /* 請假表單：壓縮成一個畫面 */
-  #form { padding: 16px 14px; }
-  #form h1 { font-size: 19px; margin-bottom: 10px; }
-  #form .field { margin-bottom: 10px; }
-  #form label { margin-bottom: 3px; }
-  #form select, #form input, #form textarea { min-height: 40px; padding: 7px 10px; }
-  #form textarea { min-height: 44px; height: 44px; overflow: hidden; }
-  #form .hint { font-size: 12px; line-height: 1.45; margin-top: 3px; }
-  #form .chips { margin-bottom: 10px; }
-  #form .chips button { min-height: 36px; }
-  #form .submit { min-height: 46px; }
+  /* 請假、加班表單：壓縮成一個畫面 */
+  .compact { padding: 16px 14px; }
+  .compact h1 { font-size: 19px; margin-bottom: 10px; }
+  .compact .field { margin-bottom: 10px; }
+  .compact label { margin-bottom: 3px; }
+  .compact select, .compact input, .compact textarea { min-height: 40px; padding: 7px 10px; }
+  .compact textarea { min-height: 44px; height: 44px; overflow: hidden; }
+  .compact .hint { font-size: 12px; line-height: 1.45; margin-top: 3px; }
+  .compact .chips { margin-bottom: 10px; }
+  .compact .chips button { min-height: 36px; }
+  .compact .submit { min-height: 46px; }
+  .daytag { display: inline-block; margin-left: 6px; padding: 0 8px; border-radius: 10px; font-size: 12px; font-weight: 600; background: var(--mist); color: var(--navy); }
+  .daytag.off { background: #FBE3D3; color: #B4500E; }
   .quote { display: flex; flex-wrap: wrap; gap: 0 6px; margin: 0 0 10px; padding: 7px 10px; border-radius: 8px;
     background: #EAF1FA; color: var(--navy); font-size: 13px; font-weight: 600; line-height: 1.45; }
   .quote .after { font-weight: 500; color: var(--ink); }
@@ -113,7 +115,7 @@
       </dl>
     </section>
 
-    <form id="form" novalidate>
+    <form id="form" class="compact" novalidate>
       <h1 id="formTitle">我要請假</h1>
       <p class="hint" id="editHint" style="margin:-8px 0 16px" hidden></p>
       <div class="field">
@@ -146,6 +148,37 @@
         <p class="hint">核准後系統會通知代理人。</p>
       </div>
       <button class="submit" id="submit" type="submit">送出申請</button>
+    </form>
+  </div>
+
+  <!-- ========== 加班 ========== -->
+  <div id="page-ot" hidden>
+    <form id="otForm" class="compact" novalidate>
+      <h1 id="otTitle">加班申請</h1>
+      <p class="hint" id="otEditHint" style="margin:-8px 0 12px" hidden></p>
+      <div class="field">
+        <label for="oDate">日期<span class="daytag" id="oDayType" hidden></span></label>
+        <input type="date" id="oDate">
+      </div>
+      <div class="field">
+        <label for="oStart">時間</label>
+        <div class="duo"><select id="oStart" aria-label="開始時間"></select><select id="oEnd" aria-label="結束時間"></select></div>
+        <p class="hint">平日加班須在 09:00 前或 18:00 後；休息日、國定假日橫跨 12:00～13:00 自動扣 1 小時午休。以 30 分鐘為單位。</p>
+      </div>
+      <p class="quote wait" id="oQuote" role="status" aria-live="polite">選擇日期與時間後顯示加班時數</p>
+      <div class="field">
+        <label>補償方式</label>
+        <div class="chips" id="oComp" role="group" aria-label="補償方式" style="margin-bottom:0">
+          <button type="button" data-c="加班費" aria-pressed="true">加班費</button>
+          <button type="button" data-c="補休" aria-pressed="false">補休（6 個月內休完）</button>
+        </div>
+      </div>
+      <div class="field">
+        <label for="oReason">事由</label>
+        <textarea id="oReason" maxlength="200" placeholder="例如：客戶系統上線支援"></textarea>
+      </div>
+      <button class="submit" id="oSave" type="submit">送出申請</button>
+      <p class="hint">可事前申請，或加班日後 3 天內補申請；每月上限 46 小時。送出後由直屬主管簽核。</p>
     </form>
   </div>
 
@@ -211,7 +244,7 @@
   // ===== 請改成你自己的設定 =====
   const LIFF_ID = '2012614693-XYTZzFKD';
   const GAS_URL = 'https://script.google.com/macros/s/AKfycbx2kri46qIVltdSBnYxRrNfKwvwjvkyLAiuUEbSQwqhbdqDSFHjkbNIRCj3cLaE1KT7wg/exec';
-  const APP_VERSION = 'v1.4.1';
+  const APP_VERSION = 'v1.5.0';
   // ==============================
 
   const $ = id => document.getElementById(id);
@@ -269,9 +302,10 @@
    *  出勤：無參數＝忘記打卡；r＝出勤紀錄；who=all＝全員出勤
    */
   function showPage(page, opt) {
-    ['leave', 'trip', 'punch'].forEach(p => { $('page-' + p).hidden = p !== page; });
+    ['leave', 'trip', 'punch', 'ot'].forEach(p => { $('page-' + p).hidden = p !== page; });
     hideMsg();
     if (page === 'leave') { document.title = 'LIL-TEC 我要請假'; return; }
+    if (page === 'ot') { document.title = 'LIL-TEC 加班申請'; requestOtQuote(); return; }
     if (page === 'trip') {
       const R = { day: '今日行程', week: '本週行程', month: '本月行程' };
       tripView = opt.who === 'all' ? 'all' : opt.v === 'edit' ? 'edit' : R[opt.r] ? 'list' : 'new';
@@ -389,6 +423,85 @@
     requestQuote();
   }
 
+  // ---------- 加班 ----------
+  let editingOt = null, otTimesTouched = false, otSeq = 0, otTimer = null;
+  const otComp = () => $('oComp').querySelector('button[aria-pressed="true"]').dataset.c;
+  function halfHours() {
+    const o = [];
+    for (let h = 0; h < 24; h++) for (const m of ['00', '30']) { const t = String(h).padStart(2, '0') + ':' + m; o.push(`<option value="${t}">${t}</option>`); }
+    return o.join('');
+  }
+  function otDefaultTimes() {
+    if (otTimesTouched || !$('oDate').value) return;
+    const dow = fromStr($('oDate').value).getDay();
+    const [s, e] = dow === 0 || dow === 6 ? ['09:00', '18:00'] : ['18:00', '20:00'];
+    $('oStart').value = s; $('oEnd').value = e;
+  }
+  function showDayType(t) {
+    const el = $('oDayType');
+    el.hidden = !t; el.textContent = t || ''; el.className = 'daytag' + (t && t !== '平日' ? ' off' : '');
+  }
+  function requestOtQuote() {
+    clearTimeout(otTimer);
+    otTimer = setTimeout(async () => {
+      const q = $('oQuote'), seq = ++otSeq;
+      if ($('oEnd').value <= $('oStart').value) { q.className = 'quote err'; q.textContent = '結束時間必須晚於開始時間'; return; }
+      q.className = 'quote wait'; q.textContent = '計算中…';
+      try {
+        const r = await api('otQuote', { date: $('oDate').value, start: $('oStart').value, end: $('oEnd').value, editId: editingOt });
+        if (seq !== otSeq) return;
+        if (!r.ok && r.error === '不支援的動作') { q.className = 'quote wait'; q.textContent = '系統更新中，請稍後再試'; return; }
+        showDayType(r.dayType);
+        if (!r.ok) { q.className = 'quote err'; q.textContent = r.error; return; }
+        q.className = 'quote' + (r.warn ? ' warn' : '');
+        q.innerHTML = `<span>本次加班 ${esc(r.hoursText)}（${esc(r.tierText)}）</span><span class="after">${esc(r.monthText)}</span>` +
+          (r.gmOnly ? '<span class="after">例假日原則不得出勤，僅限管理者核准</span>' : '');
+      } catch (err) { if (seq === otSeq) { q.className = 'quote wait'; q.textContent = '暫時無法計算，送出時會再檢查'; } }
+    }, 350);
+  }
+  $('oDate').addEventListener('change', () => { otDefaultTimes(); requestOtQuote(); });
+  ['oStart', 'oEnd'].forEach(id => $(id).addEventListener('change', () => { otTimesTouched = true; requestOtQuote(); }));
+  document.querySelectorAll('#oComp button').forEach(b => b.addEventListener('click', () => pick($('oComp'), 'c', b.dataset.c)));
+  $('oReason').addEventListener('input', () => { const t = $('oReason'); t.style.height = '44px'; t.style.height = Math.max(44, t.scrollHeight + 2) + 'px'; });
+  $('otForm').addEventListener('submit', async e => {
+    e.preventDefault(); hideMsg();
+    if ($('oEnd').value <= $('oStart').value) { showMsg('結束時間必須晚於開始時間。', 'error'); return; }
+    if (!$('oReason').value.trim()) { showMsg('請填寫加班事由。', 'error'); return; }
+    $('oSave').disabled = true; $('oSave').textContent = '送出中…';
+    try {
+      const r = await api('otApply', { date: $('oDate').value, start: $('oStart').value, end: $('oEnd').value, comp: otComp(), reason: $('oReason').value, editId: editingOt });
+      if (!r.ok) { showMsg(r.error, 'error'); return; }
+      $('otForm').hidden = true;
+      const head = r.orig
+        ? `修改已送出，共 ${r.hoursText}，新單號 ${r.id}。` + (r.origApproved ? `核准前原加班單 ${r.orig} 仍然有效。` : `原加班單 ${r.orig} 已作廢。`)
+        : `已送出，共 ${r.hoursText}，單號 ${r.id}。`;
+      showMsg(head + (r.notified ? '已通知主管簽核，結果會用 LINE 通知您。' : '尚未設定簽核人，請通知 HR。'), 'ok');
+      setTimeout(() => { if (liff.isInClient()) liff.closeWindow(); }, 3000);
+    } catch (err) { showMsg('送出失敗，請檢查網路後再試一次。', 'error'); }
+    finally { $('oSave').disabled = false; $('oSave').textContent = editingOt ? '送出修改' : '送出申請'; }
+  });
+  async function loadOtForEdit(id, isEdit) {
+    const r = await api('otGet', { id });
+    if (!r.ok) { showMsg(r.error, 'error'); return; }
+    otTimesTouched = true;
+    $('oDate').value = r.date; $('oStart').value = r.start; $('oEnd').value = r.end; $('oReason').value = r.reason;
+    pick($('oComp'), 'c', r.comp);
+    if (isEdit && r.editable) {
+      editingOt = r.id;
+      $('otTitle').textContent = `修改加班單 ${r.id}`;
+      $('otEditHint').textContent = r.status === '核准'
+        ? '這張加班單已核准，修改後需重新簽核；新的核准前，原加班單仍然有效。'
+        : '這張加班單尚未簽核，修改後原申請作廢，主管會收到新的簽核通知。';
+      $('oSave').textContent = '送出修改';
+    } else {
+      $('otTitle').textContent = '重新申請加班';
+      $('otEditHint').textContent = isEdit ? '這張加班單已無法修改，以下為原內容，可重新申請。' : `以下帶入 ${r.id} 的內容，確認後送出。`;
+    }
+    $('otEditHint').hidden = false;
+    document.title = 'LIL-TEC ' + $('otTitle').textContent;
+    requestOtQuote();
+  }
+
   // ---------- 行程 ----------
   function resetTripForm() {
     editingTrip = null;
@@ -502,6 +615,10 @@
       $('tStart').innerHTML = $('tEnd').innerHTML = timeOptions(7, 22);
       resetTripForm();
       $('fDate').value = todayStr(); $('fDate').max = todayStr();
+      $('oStart').innerHTML = $('oEnd').innerHTML = halfHours();
+      $('oDate').value = todayStr();
+      { const t = fromStr(todayStr()), a = new Date(t), z = new Date(t); a.setDate(t.getDate() - 3); z.setDate(t.getDate() + 60); $('oDate').min = toStr(a); $('oDate').max = toStr(z); }
+      otDefaultTimes();
 
       if (d.viewAll) {
         const opts = `<option value="${esc(d.empId)}">我自己</option><option value="all">全部人員</option>` +
@@ -515,8 +632,9 @@
       const page = param('page'), r = param('r'), who = param('who'), v = param('v');
       if (r) { ['tRange', 'pRange'].forEach(g => { if ($(g).querySelector(`[data-r="${r}"]`)) pick($(g), 'r', r); }); }
       if (who && d.viewAll) { ['tWho', 'pWho'].forEach(g => { if ($(g).querySelector(`option[value="${who}"]`)) $(g).value = who; }); }
-      showPage(['trip', 'punch'].includes(page) ? page : 'leave', { r, who: d.viewAll ? who : '', v });
       const editId = param('edit'), copyId = param('copy');
+      if (page === 'ot' && (editId || copyId)) await loadOtForEdit(editId || copyId, !!editId);
+      showPage(['trip', 'punch', 'ot'].includes(page) ? page : 'leave', { r, who: d.viewAll ? who : '', v });
       if ((!page || page === 'leave') && (editId || copyId)) await loadLeaveForEdit(editId || copyId, !!editId);
     } catch (err) {
       $('loading').hidden = true;
