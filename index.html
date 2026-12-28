@@ -181,6 +181,7 @@
       <button type="button" data-c="結果" aria-pressed="false">結果</button>
       <button type="button" data-c="行程" aria-pressed="false">行程</button>
       <button type="button" data-c="公告" aria-pressed="false">公告</button>
+      <button type="button" data-c="提醒" aria-pressed="false">提醒</button>
       <button type="button" data-c="補休" aria-pressed="false">補休</button>
     </div>
     <div class="ndate">
@@ -286,7 +287,7 @@
   // ===== 請改成你自己的設定 =====
   const LIFF_ID = '2012614693-XYTZzFKD';
   const GAS_URL = 'https://script.google.com/macros/s/AKfycbx2kri46qIVltdSBnYxRrNfKwvwjvkyLAiuUEbSQwqhbdqDSFHjkbNIRCj3cLaE1KT7wg/exec';
-  const APP_VERSION = 'v1.9.0';
+  const APP_VERSION = 'v2.0.0';
   // ==============================
 
   const $ = id => document.getElementById(id);
@@ -338,9 +339,10 @@
   let tripView = 'new', tripRange = 'day';
 
   function showPage(page, opt) {
-    ['leave', 'trip', 'punch', 'ot', 'notify', 'cal', 'att'].forEach(p => { $('page-' + p).hidden = p !== page; });
+    ['leave', 'trip', 'punch', 'ot', 'notify', 'cal', 'att', 'ann', 'rem'].forEach(p => { $('page-' + p).hidden = p !== page; });
     hideMsg();
     if (page === 'cal' || page === 'att') return openCal(page, opt || {});
+    if (page === 'ann' || page === 'rem') return openMore(page);
     if (page === 'leave') { document.title = 'LIL-TEC 我要請假'; return; }
     if (page === 'notify') { document.title = 'LIL-TEC 通知中心'; loadNotify(); return; }
     if (page === 'ot') { document.title = 'LIL-TEC 加班申請'; requestOtQuote(); return; }
@@ -472,18 +474,21 @@
         <li class="nitem ${n.read ? 'read' : ''}" data-id="${esc(n.id)}">
           <span class="ndot"></span>
           <div class="nmain">
-            <div class="nmeta"><span class="ntag">${esc(n.cat)}</span><span>${esc(n.time)}</span></div>
+            <div class="nmeta"><span class="ntag">${esc(n.cat)}${n.done ? '・' + esc(n.done) : ''}</span><span>${esc(n.time)}</span></div>
             <div class="ntitle">${esc(n.title)}</div>
             <div class="nbody">${esc(n.body)}</div>
             ${n.link ? `<a href="${esc(n.link)}" style="font-size:14px">開啟</a>` : ''}
+            ${n.ack ? '<button type="button" class="link" data-ack>我已閱讀</button>' : ''}
           </div>
         </li>`).join('');
-      $('nList').querySelectorAll('.nitem').forEach(li => li.addEventListener('click', async () => {
-        if (li.classList.contains('read')) return;
+      $('nList').querySelectorAll('.nitem').forEach(li => li.addEventListener('click', async e => {
+        const ack = li.querySelector('[data-ack]');             // 需回覆的公告：按「我已閱讀」才算已讀
+        if (li.classList.contains('read') || (ack && e.target !== ack)) return;
+        if (ack) ack.remove();
         li.classList.add('read');
         const left = [...$('nList').querySelectorAll('.nitem:not(.read)')].length;
         $('nUnread').hidden = !left; $('nUnread').textContent = left;
-        try { await api('notifyRead', { id: li.dataset.id }); } catch (e) {}
+        try { await api('notifyRead', { id: li.dataset.id, ack: !!ack }); } catch (e) {}
       }));
     } catch (err) { $('nList').innerHTML = '<li class="empty">讀取失敗，請稍後再試</li>'; }
   }
@@ -492,9 +497,8 @@
   $('nTo').addEventListener('change', loadNotify);
   $('nClear').addEventListener('click', () => { $('nFrom').value = ''; $('nTo').value = ''; loadNotify(); });
   $('nReadAll').addEventListener('click', async () => {
-    $('nList').querySelectorAll('.nitem').forEach(li => li.classList.add('read'));
-    $('nUnread').hidden = true;
     try { await api('notifyRead', {}); } catch (e) {}
+    loadNotify();
   });
 
   // ---------- 加班 ----------
@@ -712,7 +716,7 @@
       if (page === 'ot' && (editId || copyId)) await loadOtForEdit(editId || copyId, !!editId);
       // 舊的連結導到新頁面：全員行程→全員行事曆、本週行程→週檢視、全員出勤
       const to = page === 'trip' && (who === 'all' || r === 'week') ? 'cal' : page === 'punch' && who === 'all' && d.viewAll ? 'att' : page;
-      showPage(['trip', 'punch', 'ot', 'notify', 'cal', 'att'].includes(to) ? to : 'leave', { r, who: d.viewAll ? who : '', v: to === 'cal' && r === 'week' ? 'week' : v });
+      showPage(['trip', 'punch', 'ot', 'notify', 'cal', 'att', 'ann', 'rem'].includes(to) ? to : 'leave', { r, who: d.viewAll ? who : '', v: to === 'cal' && r === 'week' ? 'week' : v });
       if ((!page || page === 'leave') && (editId || copyId)) await loadLeaveForEdit(editId || copyId, !!editId);
     } catch (err) {
       $('loading').hidden = true;
@@ -721,6 +725,7 @@
   }
   window.addEventListener('load', init);      // 等 cal.js 載入後再啟動
 </script>
-<script src="cal.js?v=190"></script>
+<script src="cal.js?v=200"></script>
+<script src="more.js?v=200"></script>
 </body>
 </html>

@@ -1,4 +1,4 @@
-// LIL-TEC 行事曆（月、週、全員）、全員出勤、行程同行人員　v1.9.0
+// LIL-TEC 行事曆（月、週、全員）、全員出勤、行程同行人員　v2.0.0
 (() => {
   const css = `
   .sg{display:flex;background:#E3E8EF;border-radius:10px;padding:3px;margin-bottom:10px}
@@ -34,8 +34,8 @@
   const main = document.querySelector('main');
   ['cal', 'att'].forEach(p => main.appendChild(Object.assign(document.createElement('div'), { id: 'page-' + p, hidden: true })));
 
-  const COL = { al: '#D92D20', lv: '#B87A00', tr: '#1D6FD1', ot: '#7A3FC4', co: '#8A94A6' };
-  const NAME = { al: '特休', lv: '其他請假', tr: '行程', ot: '加班', co: '同事請假' };
+  const COL = { al: '#D92D20', lv: '#B87A00', tr: '#1D6FD1', ot: '#7A3FC4', co: '#8A94A6', an: '#0E7C86', rm: '#C2417C' };
+  const NAME = { al: '特休', lv: '其他請假', tr: '行程', ot: '加班', co: '同事請假', an: '公告', rm: '提醒' };
   const dot = (k, pend) => `<span class="dot" style="border-color:${COL[k]};background:${pend ? 'none' : COL[k]}"></span>`;
   const addD = (s, n) => { const d = fromStr(s); d.setDate(d.getDate() + n); return toStr(d); };
   const monday = s => addD(s, -((fromStr(s).getDay() + 6) % 7));
@@ -81,10 +81,10 @@
       h += nav(`${f.getFullYear()} 年 ${f.getMonth() + 1} 月`, '今天') + `<div class="cg">${WK.map((w, k) => `<i class="${k % 6 ? '' : 'r'}">${w}</i>`).join('')}${'<span></span>'.repeat(f.getDay())}`;
       for (let s = from; s <= to; s = addD(s, 1)) {
         const x = d.days[s] || {}, list = by[s] || [];
-        const dots = ['al', 'lv', 'tr', 'ot', 'co'].map(k => { const l = list.filter(i => i.k === k); return l.length ? dot(k, l.every(i => i.pend)) : ''; }).join('');
+        const dots = ['al', 'lv', 'tr', 'ot', 'co', 'an', 'rm'].map(k => { const l = list.filter(i => i.k === k); return l.length ? dot(k, l.every(i => i.pend)) : ''; }).join('');
         h += `<button type="button" data-d="${s}" class="${x.off ? 'r ' : ''}${inRun(s) ? 'run ' : ''}${s === d.today ? 'today ' : ''}${s === S.day ? 'on' : ''}"><span class="d">${+s.slice(8)}</span>${x.short ? `<small>${esc(x.short)}</small>` : ''}<span class="cd">${dots}</span></button>`;
       }
-      h += `</div><div class="lg">${(S.all ? ['al', 'lv', 'tr', 'ot'] : ['al', 'lv', 'tr', 'ot', 'co']).map(k => `<span>${dot(k)}${NAME[k]}</span>`).join('')}<span><span class="dot" style="border-color:#5E6A7F"></span>空心＝待簽核</span></div>`;
+      h += `</div><div class="lg">${(S.all ? ['al', 'lv', 'tr', 'ot', 'an'] : ['al', 'lv', 'tr', 'ot', 'co', 'an', 'rm']).map(k => `<span>${dot(k)}${NAME[k]}</span>`).join('')}<span><span class="dot" style="border-color:#5E6A7F"></span>空心＝待簽核</span></div>`;
     } else {
       const ds = [...Array(7)].map((_, k) => addD(from, k));
       h += nav(`${sd(from)} – ${sd(to)}`, '本週') + `<table class="wk"><tr><td class="nm"></td>${ds.map(s => { const x = d.days[s] || {}; return `<th class="${x.off ? 'r ' : ''}${s === S.day ? 'on' : ''}"><button type="button" data-d="${s}">${WK[fromStr(s).getDay()]}<b>${+s.slice(8)}</b>${x.short ? `<small>${esc(x.short)}</small>` : ''}</button></th>`; }).join('')}</tr>`;
@@ -109,17 +109,17 @@
   }
   function dayList(list) {
     const d = S.data, x = d.days[S.day] || {}, nm = id => id === d.me && !S.all ? '我' : (d.people.find(p => p.id === id) || {}).label || '';
-    let h = `<div class="dh"><span>${md(S.day)}${x.name ? '　' + esc(x.name) : ''}</span><button type="button" class="link" data-new>＋ 新增行程</button></div>`;
+    let h = `<div class="dh"><span>${md(S.day)}${x.name ? '　' + esc(x.name) : ''}</span>${S.day >= addD(todayStr(), -3) || me.viewAll ? '<button type="button" class="link" data-new>＋ 新增行程</button>' : ''}</div>`;
     const done = new Set();
     list.forEach(i => {
       if (done.has(i)) return;
       const team = S.mode === 'month' && !S.all ? [i] : i.k === 'tr' && !i.hide ? list.filter(j => j.k === 'tr' && !j.hide && j.start === i.start && j.end === i.end && norm(j.title) === norm(i.title)) : [i];
       team.forEach(j => done.add(j));
-      const own = team.find(j => j.id), solo = S.mode === 'month' && !S.all && i.k !== 'co';
-      const time = i.k !== 'tr' && i.all ? '整天' : `${i.start}–${i.end}`;
+      const own = team.find(j => j.id), solo = i.k === 'an' || i.k === 'rm' || (S.mode === 'month' && !S.all && i.k !== 'co');
+      const time = i.k !== 'tr' && i.all ? '整天' : i.k === 'an' || i.k === 'rm' ? i.start : `${i.start}–${i.end}`;
       const tags = team.some(j => j.bad) ? '<span class="tg x">時間衝突：同時段有其他行程或請假</span>' : team.length > 1 && !i.grp || (i.same && team.length === 1 && !i.grp) ? '<span class="tg">可協同：同一天、同一客戶</span>' : '';
       const sub = [team.map(j => j.sub).find(Boolean), i.mates && i.mates.length && solo ? '同行：' + i.mates.join('、') : ''].filter(Boolean).join('\n');
-      h += `<div class="ci" style="border-left-color:${i.k === 'tr' && (i.same || i.grp) && !solo ? '#1E7F4F' : COL[i.k]}"><small><span>${time}</span><span>${i.pend ? '<b style="color:#A15C00">待簽核</b>' : team.some(j => j.priv) ? '不公開' : ''}</span></small>
+      h += `<div class="ci" style="border-left-color:${i.k === 'tr' && (i.same || i.grp) && !solo ? '#1E7F4F' : COL[i.k]}"><small><span>${time}</span><span>${i.pend ? '<b style="color:#A15C00">待簽核</b>' : i.k === 'an' ? '公告' : i.k === 'rm' ? '提醒' + (i.by ? '｜' + esc(i.by) + ' 指派' : '') : [team.some(j => j.late) ? '補登' : '', team.some(j => j.priv) ? '不公開' : ''].filter(Boolean).join('・')}</span></small>
         <b>${solo ? '' : esc(team.map(j => nm(j.emp)).join('、')) + '　'}${esc(i.title)}</b>${sub ? `<p>${esc(sub)}</p>` : ''}${tags}
         ${own ? `<div class="acts">${own.guest ? `<button class="link" data-out="${esc(own.id)}">退出同行</button>` : `<button class="link" data-ed="${esc(own.id)}">修改</button><button class="link" data-rm="${esc(own.id)}">刪除</button>`}</div>` : ''}</div>`;
     });
@@ -166,9 +166,9 @@
   place.insertAdjacentHTML('afterend', '<datalist id="tPlaces"></datalist>');
   document.getElementById('tNote').closest('.field').insertAdjacentHTML('afterend', `<div class="field"><label>約同事同行（選填）</label><div class="mt" id="tMates"></div><p class="hint">勾選後會通知對方，並加入他的行事曆。</p></div>
     <div class="field"><label class="pv"><input type="checkbox" id="tPriv">不公開客戶名稱</label><p class="hint">其他同事只會看到「外出」；GM、HR 與同行的人看得到。</p></div>`);
-  let info = null, picked = new Set(), back = false, aSeq = 0;
+  let info = null, picked = new Set(), back = false, aSeq = 0, owner = '';
   window.tripExtra = () => { if (back) S.day = $('tDate').value; return ({ with: info ? [...picked] : undefined, priv: document.getElementById('tPriv').checked }); };
-  window.tripSet = t => { picked = new Set(t ? t.with || [] : []); document.getElementById('tPriv').checked = !!(t && t.priv); if (!$('page-trip').hidden) mates(); };
+  window.tripSet = t => { owner = t && t.emp || me.empId; picked = new Set(t ? t.with || [] : []); document.getElementById('tPriv').checked = !!(t && t.priv); if (!$('page-trip').hidden) mates(); };
   window.tripMates = () => mates();
   window.tripSaved = () => { if (back) { back = false; showPage('cal', {}); return true; } return false; };
   async function mates() {
@@ -176,7 +176,7 @@
     if (!info) { try { const r = await api('tripPlaces'); if (r.ok) { info = r; $('tPlaces').innerHTML = r.places.map(p => `<option value="${esc(p)}">`).join(''); } } catch (e) {} }
     if (!info) { el.innerHTML = '<p class="hint">目前無法讀取同事名單</p>'; return; }
     const date = $('tDate').value; let items = [];
-    const paint = ready => { el.innerHTML = info.people.map(p => {
+    const paint = ready => { el.innerHTML = info.people.filter(p => p.id !== (owner || me.empId)).map(p => {
       const l = items.filter(i => i.emp === p.id && i.start < $('tEnd').value && i.end > $('tStart').value && !(editingTrip && i.grp === editingTrip)), a = l.find(i => i.k !== 'tr') || l[0];
       return `<label><input type="checkbox" value="${esc(p.id)}"${picked.has(p.id) ? ' checked' : ''}>${esc(p.label)}<em class="${a ? 'cnn' : 'cy'}">${!ready ? '' : !a ? '有空' : a.k === 'tr' ? `已有行程 ${a.start}–${a.end}` : '請假'}</em></label>`; }).join(''); };
     paint(false);
