@@ -286,7 +286,7 @@
   // ===== 請改成你自己的設定 =====
   const LIFF_ID = '2012614693-XYTZzFKD';
   const GAS_URL = 'https://script.google.com/macros/s/AKfycbx2kri46qIVltdSBnYxRrNfKwvwjvkyLAiuUEbSQwqhbdqDSFHjkbNIRCj3cLaE1KT7wg/exec';
-  const APP_VERSION = 'v1.6.0';
+  const APP_VERSION = 'v1.9.0';
   // ==============================
 
   const $ = id => document.getElementById(id);
@@ -338,8 +338,9 @@
   let tripView = 'new', tripRange = 'day';
 
   function showPage(page, opt) {
-    ['leave', 'trip', 'punch', 'ot', 'notify'].forEach(p => { $('page-' + p).hidden = p !== page; });
+    ['leave', 'trip', 'punch', 'ot', 'notify', 'cal', 'att'].forEach(p => { $('page-' + p).hidden = p !== page; });
     hideMsg();
+    if (page === 'cal' || page === 'att') return openCal(page, opt || {});
     if (page === 'leave') { document.title = 'LIL-TEC 我要請假'; return; }
     if (page === 'notify') { document.title = 'LIL-TEC 通知中心'; loadNotify(); return; }
     if (page === 'ot') { document.title = 'LIL-TEC 加班申請'; requestOtQuote(); return; }
@@ -354,7 +355,7 @@
       $('tRange').hidden = tripView !== 'all';
       $('tWhoBox').hidden = !(me.viewAll && (tripView === 'all' || tripView === 'list'));
       $('tripCardTitle').textContent = tripView === 'edit' ? '今天以後的行程（點「修改」編輯）' : title;
-      if (tripView !== 'new') loadTrips();
+      if (tripView !== 'new') loadTrips(); else if (window.tripMates) tripMates();
       return;
     }
     const all = opt.who === 'all', rec = all || !!opt.r;
@@ -580,7 +581,8 @@
     editingTrip = null;
     $('tripTitle').textContent = '登錄行程'; $('tSave').textContent = '儲存行程'; $('tCancel').hidden = true;
     $('tDate').value = todayStr(); $('tStart').value = '09:00'; $('tEnd').value = '12:00';
-    $('tPlace').value = ''; $('tNote').value = '';
+    $('tPlace').value = ''; $('tNote').value = ''; $('tCancel').textContent = '取消修改';
+    if (window.tripSet) tripSet(null);
   }
   async function loadTrips() {
     const [from, to] = range(tripView === 'all' ? pressed($('tRange')) : tripRange);
@@ -596,18 +598,18 @@
           <div class="row1"><span>${md(t.date)} ${esc(t.start)}–${esc(t.end)}</span><span>${showName ? esc(t.name) : ''}</span></div>
           <div class="row2">${esc(t.place)}</div>
           ${t.note ? `<div class="row3">${esc(t.note)}</div>` : ''}
-          ${t.mine ? `<div class="acts"><button class="link" data-edit="${esc(t.id)}">修改</button><button class="link" data-del="${esc(t.id)}">刪除</button></div>` : ''}
+          ${t.mine ? `<div class="acts">${t.guest ? '' : `<button class="link" data-edit="${esc(t.id)}">修改</button>`}<button class="link" data-del="${esc(t.id)}">${t.guest ? '退出同行' : '刪除'}</button></div>` : ''}
         </li>`).join('');
       $('tList').querySelectorAll('[data-edit]').forEach(b => b.addEventListener('click', () => {
         const t = r.trips.find(x => x.id === b.dataset.edit);
         editingTrip = t.id;
         $('tripTitle').textContent = '修改行程'; $('tSave').textContent = '儲存修改'; $('tCancel').hidden = false;
         $('tripForm').hidden = false;
-        $('tDate').value = t.date; $('tStart').value = t.start; $('tEnd').value = t.end; $('tPlace').value = t.place; $('tNote').value = t.note || '';
+        $('tDate').value = t.date; $('tStart').value = t.start; $('tEnd').value = t.end; $('tPlace').value = t.place; $('tNote').value = t.note || ''; if (window.tripSet) tripSet(t);
         $('tripForm').scrollIntoView({ behavior: 'smooth' });
       }));
       $('tList').querySelectorAll('[data-del]').forEach(b => b.addEventListener('click', async () => {
-        if (!confirm('確定刪除這筆行程？')) return;
+        if (!confirm(b.textContent === '刪除' ? '確定刪除這筆行程？' : '確定退出同行？')) return;
         const d = await api('tripDelete', { id: b.dataset.del });
         if (!d.ok) { showMsg(d.error, 'error'); return; }
         loadTrips();
@@ -620,11 +622,12 @@
     if (!$('tPlace').value.trim()) { showMsg('請填寫地點或客戶。', 'error'); return; }
     $('tSave').disabled = true;
     try {
-      const r = await api('tripSave', { id: editingTrip, date: $('tDate').value, start: $('tStart').value, end: $('tEnd').value, place: $('tPlace').value, note: $('tNote').value });
+      const r = await api('tripSave', { id: editingTrip, date: $('tDate').value, start: $('tStart').value, end: $('tEnd').value, place: $('tPlace').value, note: $('tNote').value, ...(window.tripExtra ? tripExtra() : {}) });
       if (!r.ok) { showMsg(r.error, 'error'); return; }
       showMsg(editingTrip ? '行程已修改。' : '行程已儲存。', 'ok');
       const wasEdit = !!editingTrip;
       resetTripForm();
+      if (window.tripSaved && tripSaved()) return;
       if (wasEdit && tripView !== 'new') $('tripForm').hidden = true;
       if (tripView !== 'new') loadTrips();
     } catch (err) { showMsg('儲存失敗，請檢查網路後再試一次。', 'error'); }
@@ -707,14 +710,17 @@
       if (who && d.viewAll) { ['tWho', 'pWho'].forEach(g => { if ($(g).querySelector(`option[value="${who}"]`)) $(g).value = who; }); }
       const editId = param('edit'), copyId = param('copy');
       if (page === 'ot' && (editId || copyId)) await loadOtForEdit(editId || copyId, !!editId);
-      showPage(['trip', 'punch', 'ot', 'notify'].includes(page) ? page : 'leave', { r, who: d.viewAll ? who : '', v });
+      // 舊的連結導到新頁面：全員行程→全員行事曆、本週行程→週檢視、全員出勤
+      const to = page === 'trip' && (who === 'all' || r === 'week') ? 'cal' : page === 'punch' && who === 'all' && d.viewAll ? 'att' : page;
+      showPage(['trip', 'punch', 'ot', 'notify', 'cal', 'att'].includes(to) ? to : 'leave', { r, who: d.viewAll ? who : '', v: to === 'cal' && r === 'week' ? 'week' : v });
       if ((!page || page === 'leave') && (editId || copyId)) await loadLeaveForEdit(editId || copyId, !!editId);
     } catch (err) {
       $('loading').hidden = true;
       showMsg('無法載入，請關閉頁面後重新開啟。（' + err.message + '）', 'error');
     }
   }
-  init();
+  window.addEventListener('load', init);      // 等 cal.js 載入後再啟動
 </script>
+<script src="cal.js?v=190"></script>
 </body>
 </html>
