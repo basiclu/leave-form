@@ -1,4 +1,4 @@
-// LIL-TEC 行事曆（月、週、全員）、全員出勤、行程同行人員　v2.2.0
+// LIL-TEC 行事曆（月、週、全員）、全員出勤、行程同行人員　v2.3.0
 (() => {
   const css = `
   .sg{display:flex;background:#E3E8EF;border-radius:10px;padding:3px;margin-bottom:10px}
@@ -245,11 +245,12 @@
         const v = Object.keys(r), n = c => v.filter(k => c(r[k])).length, bad = v.filter(k => r[k].c === 'n');
         return `<div class="ar" data-p="${esc(p.id)}"><b>${esc(p.short)}</b><span>${n(x => x.in || x.out)} 天</span><span>${n(x => x.c === 'l')} 天</span><em class="${bad.length ? 'cnn' : 'cy'}">${bad.length} 天</em></div>${A.open === p.id ? `<div class="fr">${v.filter(k => r[k].in || r[k].out || r[k].c).map(k => `${md(k)}　${r[k].in || '—'}～${r[k].out || '—'}　<b class="${cls(r[k].c)}">${esc(r[k].st)}</b>`).join('<br>') || '沒有紀錄'}</div>` : ''}`; }).join('') + '<p class="hint">點姓名可看每天明細。外出與請假不算未打卡。</p>';
     }
-    ab.innerHTML = h;
+    ab.innerHTML = h + '<button type="button" class="link" data-pay style="display:block;margin:12px auto">薪資月報</button>';
   }
   ab.addEventListener('click', e => {
     const p = e.target.closest('[data-p]'); if (p) { A.open = A.open === p.dataset.p ? '' : p.dataset.p; return adraw(); }
     const b = e.target.closest('button'); if (!b) return;
+    if ('pay' in b.dataset) return showPage('pay', {});
     if (b.dataset.m) { A.mode = b.dataset.m; A.data = null; return aload(); }
     const g = b.dataset.go; if (g === undefined) return;
     if (g === '0') A.day = todayStr(); else if (A.mode === 'month') { const x = fromStr(A.day); A.day = toStr(new Date(x.getFullYear(), x.getMonth() + +g, 1)); } else A.day = addD(A.day, (A.mode === 'week' ? 7 : 1) * g);

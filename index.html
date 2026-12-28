@@ -294,7 +294,7 @@
   // ===== 請改成你自己的設定 =====
   const LIFF_ID = '2012614693-XYTZzFKD';
   const GAS_URL = 'https://script.google.com/macros/s/AKfycbx2kri46qIVltdSBnYxRrNfKwvwjvkyLAiuUEbSQwqhbdqDSFHjkbNIRCj3cLaE1KT7wg/exec';
-  const APP_VERSION = 'v2.2.0';
+  const APP_VERSION = 'v2.3.0';
   // ==============================
 
   const $ = id => document.getElementById(id);
@@ -310,7 +310,7 @@
   function hideMsg() { $('msg').hidden = true; }
 
   // ---------- 加速：先顯示上次的內容，背景更新；資料只存在這支手機 ----------
-  const SW = { uid: '', pre: {}, n: 0, gen: 0 }, READS = /^(init|calData|attendance|notifications|annList|remList|trips|tripPlaces|punches|quote|request|otQuote|otGet|calSub|fileList|fileGet|fileAdd)$/;
+  const SW = { uid: '', pre: {}, n: 0, gen: 0 }, READS = /^(init|calData|attendance|notifications|annList|remList|trips|tripPlaces|punches|quote|request|otQuote|otGet|calSub|fileList|fileGet|fileAdd|payGet)$/;
   const ckey = (a, d) => `lil:${SW.uid}:${a}:${JSON.stringify(d || {})}`;
   const cget = k => { try { const o = JSON.parse(localStorage.getItem(k)); return o && Date.now() - o.t < 7 * 864e5 ? o : null; } catch (e) { return null; } };
   const ckeys = () => { try { return Object.keys(localStorage).filter(k => k.startsWith('lil:')); } catch (e) { return []; } };
@@ -330,7 +330,7 @@
   async function swr(action, data, cb) {
     const k = ckey(action, data), old = cget(k), was = old && JSON.stringify(old.r), pre = SW.pre[k], n = ++SW.n, gen = SW.gen; delete SW.pre[k];
     if (old && !pre) cb(old.r, true);
-    if (old && !pre && Date.now() - old.t < 6e4) return sync('');
+    if (old && !pre && action === 'calData' && Date.now() - old.t < 6e4) return sync('');      // 只有行事曆切換月份時省略重抓
     if (!pre) sync(old ? '更新中…' : '讀取中…');
     let r, net = false; try { r = pre || await api(action, data); } catch (e) { net = true; r = { ok: false, error: '讀取失敗，請檢查網路後再試一次' }; }
     if (n === SW.n) { const t = old && new Date(old.t); sync(net && old ? `無法更新，顯示 ${t.getMonth() + 1}/${t.getDate()} ${String(t.getHours()).padStart(2, '0')}:${String(t.getMinutes()).padStart(2, '0')} 的內容` : ''); }
@@ -377,11 +377,12 @@
   let tripView = 'new', tripRange = 'day';
 
   function showPage(page, opt) {
-    ['leave', 'trip', 'punch', 'ot', 'notify', 'cal', 'att', 'ann', 'rem', 'file'].forEach(p => { $('page-' + p).hidden = p !== page; });
+    ['leave', 'trip', 'punch', 'ot', 'notify', 'cal', 'att', 'ann', 'rem', 'file', 'pay'].forEach(p => { $('page-' + p).hidden = p !== page; });
     hideMsg();
     if (page === 'cal' || page === 'att') return openCal(page, opt || {});
     if (page === 'ann' || page === 'rem') return openMore(page);
     if (page === 'file') return openFile(opt || {});
+    if (page === 'pay') return openPay();
     if (page === 'leave') { document.title = 'LIL-TEC 我要請假'; return; }
     if (page === 'notify') { document.title = 'LIL-TEC 通知中心'; loadNotify(); return; }
     if (page === 'ot') { document.title = 'LIL-TEC 加班申請'; requestOtQuote(); return; }
@@ -732,7 +733,7 @@
       const page = param('page'), r = param('r'), who = param('who'), v = param('v');
       // 舊的連結導到新頁面：全員行程→全員行事曆、本週行程→週檢視、全員出勤
       const to = page === 'trip' && (who === 'all' || r === 'week') ? 'cal' : page === 'punch' && who === 'all' ? 'att' : page;
-      const cv = to === 'cal' && r === 'week' ? 'week' : v, quick = ['cal', 'att', 'notify', 'ann', 'rem', 'file'].includes(to);
+      const cv = to === 'cal' && r === 'week' ? 'week' : v, quick = ['cal', 'att', 'notify', 'ann', 'rem', 'file', 'pay'].includes(to);
       let d, old = quick && cget(ckey('init', { lite: true }));
       if (old && old.r.ok) {                                // 先用上次的身分開頁面，背景再確認（權限一律由後端檢查）
         d = old.r;
@@ -774,7 +775,7 @@
       if (who && d.viewAll) { ['tWho', 'pWho'].forEach(g => { if ($(g).querySelector(`option[value="${who}"]`)) $(g).value = who; }); }
       const editId = param('edit'), copyId = param('copy');
       if (page === 'ot' && (editId || copyId)) await loadOtForEdit(editId || copyId, !!editId);
-      showPage(['trip', 'punch', 'ot', 'notify', 'cal', 'att', 'ann', 'rem', 'file'].includes(to) ? to : 'leave', { r, who: d.viewAll ? who : '', v: cv, id: param('id') });
+      showPage(['trip', 'punch', 'ot', 'notify', 'cal', 'att', 'ann', 'rem', 'file', 'pay'].includes(to) ? to : 'leave', { r, who: d.viewAll ? who : '', v: cv, id: param('id') });
       if ((!page || page === 'leave') && (editId || copyId)) await loadLeaveForEdit(editId || copyId, !!editId);
     } catch (err) {
       $('loading').hidden = true;
@@ -783,9 +784,10 @@
   }
   window.addEventListener('load', init);      // 等 cal.js 載入後再啟動
 </script>
-<script src="cal.js?v=220"></script>
+<script src="cal.js?v=230"></script>
 <script src="more.js?v=220"></script>
 <script src="docview.js?v=220"></script>
 <script src="file.js?v=220"></script>
+<script src="pay.js?v=230"></script>
 </body>
 </html>
