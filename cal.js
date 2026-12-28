@@ -1,4 +1,4 @@
-// LIL-TEC 行事曆（月、週、全員）、全員出勤、行程同行人員　v2.0.0
+// LIL-TEC 行事曆（月、週、全員）、全員出勤、行程同行人員　v2.2.0
 (() => {
   const css = `
   .sg{display:flex;background:#E3E8EF;border-radius:10px;padding:3px;margin-bottom:10px}
@@ -48,19 +48,39 @@
   // ---------- 行事曆 ----------
   const S = { mode: 'month', all: false, day: '', who: '', type: '', data: null, seq: 0 };
   const box = document.getElementById('page-cal');
-  const span = () => {
-    if (S.mode === 'week') { const m = monday(S.day); return [m, addD(m, 6)]; }
-    const d = fromStr(S.day); return [toStr(new Date(d.getFullYear(), d.getMonth(), 1)), toStr(new Date(d.getFullYear(), d.getMonth() + 1, 0))];
+  const spanAt = (mode, day) => {
+    if (mode === 'week') { const m = monday(day); return [m, addD(m, 6)]; }
+    const d = fromStr(day); return [toStr(new Date(d.getFullYear(), d.getMonth(), 1)), toStr(new Date(d.getFullYear(), d.getMonth() + 1, 0))];
   };
+  const span = () => spanAt(S.mode, S.day), scopeOf = (all, mode) => all ? 'all' : mode === 'week' ? 'week' : 'me';
+  /** 開頁面時要先抓的資料（與 openCal 的條件一致） */
+  window.calReq = (page, o) => {
+    if (page === 'att') return { action: 'attendance', data: { from: todayStr(), to: todayStr() } };
+    const mode = o.v === 'week' ? 'week' : 'month', [from, to] = spanAt(mode, todayStr()); return { action: 'calData', data: { from, to, scope: scopeOf(o.who === 'all', mode) } };
+  };
+  /** 背景先抓前後一個月（週），切換時不用等 */
+  let near = false;
+  async function preload(scope) {
+    const sh = g => { if (S.mode === 'week') return addD(S.day, 7 * g); const d = fromStr(S.day); return toStr(new Date(d.getFullYear(), d.getMonth() + g, 1)); };
+    const sp = [-1, 1].map(g => spanAt(S.mode, sh(g))), key = ([from, to]) => ckey('calData', { from, to, scope }), gen = SW.gen;
+    if (near || sp.every(x => { const c = cget(key(x)); return c && Date.now() - c.t < 6e5; })) return;
+    near = true;
+    try {
+      const r = await api('calData', { from: sp[0][0], to: sp[1][1], scope });
+      if (r.ok && gen === SW.gen) sp.forEach(x => cput(key(x), { ok: true, me: r.me, today: r.today, people: r.people, items: r.items.filter(i => i.date >= x[0] && i.date <= x[1]),
+        days: Object.fromEntries(Object.entries(r.days).filter(([k]) => k >= x[0] && k <= x[1])), runs: r.runs.filter(q => q.to >= x[0] && q.from <= x[1]) }));
+    } catch (e) {} finally { near = false; }
+  }
   async function load() {
-    const [from, to] = span(), my = ++S.seq;
+    const [from, to] = span(), my = ++S.seq, scope = scopeOf(S.all, S.mode);
     if (!S.data) box.innerHTML = '<p class="empty">讀取中…</p>';
-    let r;
-    try { r = await api('calData', { from, to, scope: S.all ? 'all' : S.mode === 'week' ? 'week' : 'me' }); }
-    catch (e) { r = { ok: false, error: '讀取失敗，請稍後再試' }; }
+    let good = false;
+    await swr('calData', { from, to, scope }, r => {
     if (my !== S.seq) return;
     if (!r.ok) { box.innerHTML = `<p class="empty">${esc(r.error === '不支援的動作' ? '系統更新中，請稍後再試' : r.error)}</p>`; return; }
-    S.data = r; draw();
+    S.data = r; good = true; draw();
+    });
+    if (good && my === S.seq) preload(scope);
   }
   function mark(items) {                                    // 標出撞期與可協同
     items.forEach(i => { i.bad = i.k === 'tr' && (S.all || i.emp === S.data.me) && items.some(j => ['tr', 'al', 'lv'].includes(j.k) && overlap(i, j)); });
@@ -198,10 +218,11 @@
   const aspan = () => A.mode === 'day' ? [A.day, A.day] : A.mode === 'week' ? [monday(A.day), addD(monday(A.day), 6)] : (d => [toStr(new Date(d.getFullYear(), d.getMonth(), 1)), toStr(new Date(d.getFullYear(), d.getMonth() + 1, 0))])(fromStr(A.day));
   async function aload() {
     const [from, to] = aspan(), my = ++A.seq; if (!A.data) ab.innerHTML = '<p class="empty">讀取中…</p>';
-    let r; try { r = await api('attendance', { from, to }); } catch (e) { r = { ok: false, error: '讀取失敗，請稍後再試' }; }
+    await swr('attendance', { from, to }, r => {
     if (my !== A.seq) return;
     if (!r.ok) { ab.innerHTML = `<p class="empty">${esc(r.error === '不支援的動作' ? '系統更新中，請稍後再試' : r.error)}</p>`; return; }
     A.data = r; adraw();
+    });
   }
   const cls = c => ({ y: 'cy', n: 'cnn', l: 'cl', t: 'ct' }[c] || 'cl');
   function adraw() {

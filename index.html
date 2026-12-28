@@ -169,6 +169,12 @@
         <select id="agent"><option value="">（不需要代理人）</option></select>
         <p class="hint">核准後系統會通知代理人。</p>
       </div>
+      <div class="field" id="fileBox" hidden>
+        <label>證明文件<span id="fileNeed" style="font-weight:400"></span></label>
+        <div id="fileList"></div>
+        <button type="button" class="link" id="filePick">＋ 拍照或選擇檔案</button><input type="file" id="fileIn" accept="image/*,application/pdf" multiple hidden>
+        <p class="hint">照片或 PDF，最多 5 個。也可以先送出，之後在「我的假單」補件。</p>
+      </div>
       <button class="submit" id="submit" type="submit">送出申請</button>
     </form>
   </div>
@@ -288,7 +294,7 @@
   // ===== 請改成你自己的設定 =====
   const LIFF_ID = '2012614693-XYTZzFKD';
   const GAS_URL = 'https://script.google.com/macros/s/AKfycbx2kri46qIVltdSBnYxRrNfKwvwjvkyLAiuUEbSQwqhbdqDSFHjkbNIRCj3cLaE1KT7wg/exec';
-  const APP_VERSION = 'v2.1.0';
+  const APP_VERSION = 'v2.2.0';
   // ==============================
 
   const $ = id => document.getElementById(id);
@@ -303,7 +309,38 @@
   }
   function hideMsg() { $('msg').hidden = true; }
 
+  // ---------- 加速：先顯示上次的內容，背景更新；資料只存在這支手機 ----------
+  const SW = { uid: '', pre: {}, n: 0, gen: 0 }, READS = /^(init|calData|attendance|notifications|annList|remList|trips|tripPlaces|punches|quote|request|otQuote|otGet|calSub|fileList|fileGet|fileAdd)$/;
+  const ckey = (a, d) => `lil:${SW.uid}:${a}:${JSON.stringify(d || {})}`;
+  const cget = k => { try { const o = JSON.parse(localStorage.getItem(k)); return o && Date.now() - o.t < 7 * 864e5 ? o : null; } catch (e) { return null; } };
+  const ckeys = () => { try { return Object.keys(localStorage).filter(k => k.startsWith('lil:')); } catch (e) { return []; } };
+  function cput(k, r) {
+    const s = JSON.stringify({ t: Date.now(), r });
+    try {
+      const all = ckeys().filter(x => x !== k); all.filter(x => !x.startsWith(`lil:${SW.uid}:`)).forEach(x => localStorage.removeItem(x));      // 換人登入就清掉
+      if (all.length > 40) all.sort((a, b) => (cget(a) || { t: 0 }).t - (cget(b) || { t: 0 }).t).slice(0, 15).forEach(x => localStorage.removeItem(x));
+      localStorage.setItem(k, s);
+    } catch (e) { try { ckeys().forEach(x => localStorage.removeItem(x)); } catch (x) {} }
+  }
+  const cdrop = f => { SW.gen++; try { ckeys().filter(f).forEach(k => localStorage.removeItem(k)); } catch (e) {} };
+  function sync(t) {
+    let e = $('sync'); if (!e) e = document.body.appendChild(Object.assign(document.createElement('div'), { id: 'sync', style: 'position:fixed;top:8px;right:8px;z-index:50;background:#1F3A5F;color:#fff;font-size:13px;border-radius:14px;padding:3px 12px;opacity:.92' }));
+    e.textContent = t; e.hidden = !t;
+  }
+  async function swr(action, data, cb) {
+    const k = ckey(action, data), old = cget(k), was = old && JSON.stringify(old.r), pre = SW.pre[k], n = ++SW.n, gen = SW.gen; delete SW.pre[k];
+    if (old && !pre) cb(old.r, true);
+    if (old && !pre && Date.now() - old.t < 6e4) return sync('');
+    if (!pre) sync(old ? '更新中…' : '讀取中…');
+    let r, net = false; try { r = pre || await api(action, data); } catch (e) { net = true; r = { ok: false, error: '讀取失敗，請檢查網路後再試一次' }; }
+    if (n === SW.n) { const t = old && new Date(old.t); sync(net && old ? `無法更新，顯示 ${t.getMonth() + 1}/${t.getDate()} ${String(t.getHours()).padStart(2, '0')}:${String(t.getMinutes()).padStart(2, '0')} 的內容` : ''); }
+    if (net && old) return;
+    if (r.ok) { if (gen === SW.gen) cput(k, r); } else cdrop(x => x === k);
+    if (!old || pre || JSON.stringify(r) !== was) cb(r, false);
+  }
+
   async function api(action, data) {
+    if (!READS.test(action)) cdrop(k => action === 'notifyRead' ? k.includes(':notifications:') : !k.includes(':init:'));      // 有異動就不再顯示舊內容
     const res = await fetch(GAS_URL, {
       method: 'POST',
       headers: { 'Content-Type': 'text/plain;charset=utf-8' },  // 避免跨網域預檢
@@ -340,10 +377,11 @@
   let tripView = 'new', tripRange = 'day';
 
   function showPage(page, opt) {
-    ['leave', 'trip', 'punch', 'ot', 'notify', 'cal', 'att', 'ann', 'rem'].forEach(p => { $('page-' + p).hidden = p !== page; });
+    ['leave', 'trip', 'punch', 'ot', 'notify', 'cal', 'att', 'ann', 'rem', 'file'].forEach(p => { $('page-' + p).hidden = p !== page; });
     hideMsg();
     if (page === 'cal' || page === 'att') return openCal(page, opt || {});
     if (page === 'ann' || page === 'rem') return openMore(page);
+    if (page === 'file') return openFile(opt || {});
     if (page === 'leave') { document.title = 'LIL-TEC 我要請假'; return; }
     if (page === 'notify') { document.title = 'LIL-TEC 通知中心'; loadNotify(); return; }
     if (page === 'ot') { document.title = 'LIL-TEC 加班申請'; requestOtQuote(); return; }
@@ -393,6 +431,7 @@
   $('type').addEventListener('change', () => {
     const t = types.find(x => x.code === $('type').value);
     $('unitHint').textContent = t ? UNIT_HINT[t.minUnit] || '' : '';
+    $('fileBox').hidden = !(t && (t.proof === '是' || t.proof === '依公司規定')); $('fileNeed').textContent = t && t.proof === '是' ? '（需附）' : '（視公司規定）';
     $('evBox').hidden = !(t && t.ev);                       // 婚、喪、產、陪產、育兒假：同一事件累計天數
     if (t && t.ev) { $('evLabel').textContent = t.ev; $('evHint').textContent = t.evHint; }
   });
@@ -406,7 +445,9 @@
     if (!$('evBox').hidden && !$('evDate').value) { showMsg(`請填寫${$('evLabel').textContent}。`, 'error'); return; }
     $('submit').disabled = true; $('submit').textContent = '送出中…';
     try {
-      const r = await api('apply', { type: $('type').value, start, end, reason: $('reason').value, agent: $('agent').value, event: evVal(), editId: editingLeave });
+      const files = $('fileBox').hidden ? [] : await leaveFiles.upload((i, n) => { $('submit').textContent = `上傳文件 ${i}／${n}…`; }).catch(e => { throw Object.assign(e, { up: true }); });
+      $('submit').textContent = '送出中…';
+      const r = await api('apply', { files, type: $('type').value, start, end, reason: $('reason').value, agent: $('agent').value, event: evVal(), editId: editingLeave });
       if (!r.ok) { showMsg(r.error, 'error'); return; }
       $('form').hidden = true;
       const head = r.orig
@@ -414,7 +455,7 @@
         : `已送出，共 ${r.hoursText || r.hours + ' 小時'}，單號 ${r.id}。`;
       showMsg(head + (r.notified ? '已通知主管簽核，結果會通知您。' : '尚未設定簽核人，請通知 HR。'), 'ok');
       setTimeout(() => { if (liff.isInClient()) liff.closeWindow(); }, 3000);
-    } catch (err) { showMsg('送出失敗，請檢查網路後再試一次。', 'error'); }
+    } catch (err) { showMsg(err.up && err.message !== 'Failed to fetch' && err.message !== 'Load failed' ? '文件上傳失敗：' + err.message : '送出失敗，請檢查網路後再試一次。', 'error'); }
     finally { $('submit').disabled = false; $('submit').textContent = editingLeave ? '送出修改' : '送出申請'; }
   });
 
@@ -467,11 +508,12 @@
   }
 
   // ---------- 通知中心 ----------
-  let nCat = 'all';
+  let nCat = 'all', nSeq = 0;
   async function loadNotify() {
-    $('nList').innerHTML = '<li class="empty">讀取中…</li>';
-    try {
-      const r = await api('notifications', { cat: nCat, from: $('nFrom').value, to: $('nTo').value });
+    if (!$('nList').children.length) $('nList').innerHTML = '<li class="empty">讀取中…</li>';
+    const my = ++nSeq;
+    await swr('notifications', { cat: nCat, from: $('nFrom').value, to: $('nTo').value }, r => {
+      if (my !== nSeq) return;
       if (!r.ok) { $('nList').innerHTML = `<li class="empty">${esc(r.error)}</li>`; return; }
       const u = $('nUnread'); u.hidden = !r.unread; u.textContent = r.unread;
       if (!r.items.length) { $('nList').innerHTML = '<li class="empty">沒有通知</li>'; return; }
@@ -495,7 +537,7 @@
         $('nUnread').hidden = !left; $('nUnread').textContent = left;
         try { await api('notifyRead', { id: li.dataset.id, ack: !!ack }); } catch (e) {}
       }));
-    } catch (err) { $('nList').innerHTML = '<li class="empty">讀取失敗，請稍後再試</li>'; }
+    });
   }
   document.querySelectorAll('#nCat button').forEach(b => b.addEventListener('click', () => { nCat = b.dataset.c; pick($('nCat'), 'c', nCat); loadNotify(); }));
   $('nFrom').addEventListener('change', loadNotify);
@@ -683,7 +725,24 @@
     try {
       await liff.init({ liffId: LIFF_ID });
       if (!liff.isLoggedIn()) { liff.login(); return; }
-      const d = await api('init');
+      SW.uid = String((liff.getDecodedIDToken && liff.getDecodedIDToken() || {}).sub || 'x').slice(0, 12);
+      const qs = new URLSearchParams(location.search);
+      const st = new URLSearchParams((qs.get('liff.state') || '').replace(/^[^?]*\?/, ''));
+      const param = k => qs.get(k) || st.get(k);
+      const page = param('page'), r = param('r'), who = param('who'), v = param('v');
+      // 舊的連結導到新頁面：全員行程→全員行事曆、本週行程→週檢視、全員出勤
+      const to = page === 'trip' && (who === 'all' || r === 'week') ? 'cal' : page === 'punch' && who === 'all' ? 'att' : page;
+      const cv = to === 'cal' && r === 'week' ? 'week' : v, quick = ['cal', 'att', 'notify', 'ann', 'rem', 'file'].includes(to);
+      let d, old = quick && cget(ckey('init', { lite: true }));
+      if (old && old.r.ok) {                                // 先用上次的身分開頁面，背景再確認（權限一律由後端檢查）
+        d = old.r;
+        if (Date.now() - old.t > 6 * 3600e3) api('init', { lite: true }).then(x => { if (x.ok) { cput(ckey('init', { lite: true }), x); if (x.viewAll !== d.viewAll) location.reload(); } }).catch(() => {});
+      } else if (quick) {                                   // 第一次：身分與頁面資料一次取回
+        const req = { cal: () => calReq('cal', { who, v: cv }), att: () => calReq('att', {}), notify: () => ({ action: 'notifications', data: { cat: 'all', from: '', to: '' } }), ann: () => ({ action: 'annList', data: {} }), rem: () => ({ action: 'remList', data: {} }) }[to];
+        const q = req && req();
+        d = await api('init', { lite: true, then: q });
+        if (d.ok) { if (q && d.then) SW.pre[ckey(q.action, q.data)] = d.then; delete d.then; if (d.lite) cput(ckey('init', { lite: true }), d); }
+      } else d = await api('init');
       $('loading').hidden = true;
       if (!d.ok) { showMsg(d.error, 'error'); return; }
       me = d;
@@ -711,17 +770,11 @@
         $('tWho').innerHTML = $('pWho').innerHTML = opts;
       }
 
-      const qs = new URLSearchParams(location.search);
-      const st = new URLSearchParams((qs.get('liff.state') || '').replace(/^[^?]*\?/, ''));
-      const param = k => qs.get(k) || st.get(k);
-      const page = param('page'), r = param('r'), who = param('who'), v = param('v');
       if (r) { ['tRange', 'pRange'].forEach(g => { if ($(g).querySelector(`[data-r="${r}"]`)) pick($(g), 'r', r); }); }
       if (who && d.viewAll) { ['tWho', 'pWho'].forEach(g => { if ($(g).querySelector(`option[value="${who}"]`)) $(g).value = who; }); }
       const editId = param('edit'), copyId = param('copy');
       if (page === 'ot' && (editId || copyId)) await loadOtForEdit(editId || copyId, !!editId);
-      // 舊的連結導到新頁面：全員行程→全員行事曆、本週行程→週檢視、全員出勤
-      const to = page === 'trip' && (who === 'all' || r === 'week') ? 'cal' : page === 'punch' && who === 'all' && d.viewAll ? 'att' : page;
-      showPage(['trip', 'punch', 'ot', 'notify', 'cal', 'att', 'ann', 'rem'].includes(to) ? to : 'leave', { r, who: d.viewAll ? who : '', v: to === 'cal' && r === 'week' ? 'week' : v });
+      showPage(['trip', 'punch', 'ot', 'notify', 'cal', 'att', 'ann', 'rem', 'file'].includes(to) ? to : 'leave', { r, who: d.viewAll ? who : '', v: cv, id: param('id') });
       if ((!page || page === 'leave') && (editId || copyId)) await loadLeaveForEdit(editId || copyId, !!editId);
     } catch (err) {
       $('loading').hidden = true;
@@ -730,7 +783,9 @@
   }
   window.addEventListener('load', init);      // 等 cal.js 載入後再啟動
 </script>
-<script src="cal.js?v=210"></script>
-<script src="more.js?v=210"></script>
+<script src="cal.js?v=220"></script>
+<script src="more.js?v=220"></script>
+<script src="docview.js?v=220"></script>
+<script src="file.js?v=220"></script>
 </body>
 </html>

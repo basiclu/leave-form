@@ -1,4 +1,4 @@
-// LIL-TEC 發布公告、提醒事項　v2.1.0
+// LIL-TEC 發布公告、提醒事項　v2.2.0
 (() => {
   document.head.appendChild(Object.assign(document.createElement('style'), { textContent: `
   .pl{display:flex;flex-wrap:wrap;gap:7px}.pl button{font:inherit;font-size:14px;min-height:36px;padding:0 13px;border:1px solid var(--line);border-radius:18px;background:var(--mist);color:var(--navy)}
@@ -25,12 +25,16 @@
   // ---------- 發布公告 ----------
   const N = { tab: 'new', people: [], items: [], edit: null };
   async function annLoad() {
-    P.ann.innerHTML = '<p class="empty">讀取中…</p>';
-    const r = await call('annList');
+    if (!N.people.length) P.ann.innerHTML = '<p class="empty">讀取中…</p>';
+    await swr('annList', {}, (r, stale) => {
     if (!r.ok) { P.ann.innerHTML = `<p class="empty">${esc(bad(r))}</p>`; return; }
-    N.people = r.people; N.items = r.items; N.line = r.line; annDraw();
+    N.people = r.people; N.items = r.items; N.line = r.line;
+    if (!stale && N.dirty && N.tab === 'new' && $('nf')) return;      // 正在填寫，不重畫
+    annDraw();
+    });
   }
   function annDraw() {
+    N.dirty = false;
     const e = N.edit, head = `<div class="sg">${[['new', e ? '修改公告' : '新增公告'], ['list', '已發布／排程']].map(([v, t]) => `<button type="button" data-tab="${v}" aria-pressed="${v === N.tab}">${t}</button>`).join('')}</div>`;
     if (N.tab === 'new') {
       P.ann.innerHTML = head + `<form class="cc" id="nf" novalidate>
@@ -49,7 +53,7 @@
       <b>${esc(a.title)}</b><p>${esc(a.body)}</p><p>對象：${esc(a.toText)}${a.due ? `\n時間：${at(a.due)}` : ''}${a.total ? `\n已讀 ${a.total - a.unread.length}／${a.total} 人${a.unread.length ? `\n還沒讀：${esc(a.unread.join('、'))}` : ''}` : ''}${a.lineNote ? `\nLINE：${esc(a.lineNote)}` : a.line && a.status === '排程' ? '\nLINE：發布時同時發送' : ''}</p>
       <div class="acts">${a.status === '排程' ? '<button class="link" data-ed>修改</button><button class="link" data-x>取消排程</button>' : a.status === '已發布' ? `${a.unread.length ? '<button class="link" data-nu>再提醒沒讀的人</button>' : ''}<button class="link" data-x>撤回</button>` : ''}</div></div>`).join('') || '<p class="empty">還沒有公告</p>');
   }
-  P.ann.addEventListener('input', e => { if (e.target.id === 'nD') $('nR').hidden = !e.target.value; if (e.target.closest('#nf')) { $('nP').innerHTML = ''; delete $('nS').dataset.go; $('nS').textContent = '預覽'; } });
+  P.ann.addEventListener('input', e => { if (e.target.id === 'nD') $('nR').hidden = !e.target.value; if (e.target.closest('#nf')) { N.dirty = true; $('nP').innerHTML = ''; delete $('nS').dataset.go; $('nS').textContent = '預覽'; } });
   P.ann.addEventListener('click', async e => {
     const b = e.target.closest('button'); if (!b || b.id === 'nS') return;
     if (b.dataset.tab) { N.tab = b.dataset.tab; hideMsg(); return N.tab === 'list' ? annLoad() : annDraw(); }
@@ -87,9 +91,12 @@
   const R = { tab: 'todo', items: [], people: [], form: false, edit: null }, LEAD = { 0: '', 60: '提前 1 小時', 1440: '提前 1 天', 4320: '提前 3 天' };
   async function remLoad() {
     if (!R.items.length) P.rem.innerHTML = '<p class="empty">讀取中…</p>';
-    const r = await call('remList');
+    await swr('remList', {}, r => {
     if (!r.ok) { P.rem.innerHTML = `<p class="empty">${esc(bad(r))}</p>`; return; }
-    R.items = r.items; R.people = r.people; remDraw();
+    R.items = r.items; R.people = r.people;
+    if (R.form && $('rf')) return;                          // 正在填寫，不重畫
+    remDraw();
+    });
   }
   const row = i => `<div class="rm" data-id="${esc(i.id)}">${i.box === 'sent' ? '' : `<button type="button" data-ok aria-label="完成" aria-pressed="${i.done}">✓</button>`}<div><b>${esc(i.title)}</b><p>${i.late ? `<span class="late">${at(i.due)} 已逾期</span>` : at(i.due)}${i.rep ? '｜' + i.rep : ''}${LEAD[i.lead] ? '｜' + LEAD[i.lead] : ''}${i.box === 'got' ? `｜${esc(i.who)} 指派` : i.box === 'sent' ? `｜${esc(i.who)}｜${i.done ? '已完成' : '未完成'}` : ''}</p>${i.note ? `<p>${esc(i.note)}</p>` : ''}
     ${i.edit && !i.done ? '<button type="button" class="link" data-ed>修改</button><button type="button" class="link" data-x>刪除</button>' : ''}</div></div>`;
