@@ -1,4 +1,4 @@
-// LIL-TEC 發布公告、提醒事項　v2.0.0
+// LIL-TEC 發布公告、提醒事項　v2.1.0
 (() => {
   document.head.appendChild(Object.assign(document.createElement('style'), { textContent: `
   .pl{display:flex;flex-wrap:wrap;gap:7px}.pl button{font:inherit;font-size:14px;min-height:36px;padding:0 13px;border:1px solid var(--line);border-radius:18px;background:var(--mist);color:var(--navy)}
@@ -28,7 +28,7 @@
     P.ann.innerHTML = '<p class="empty">讀取中…</p>';
     const r = await call('annList');
     if (!r.ok) { P.ann.innerHTML = `<p class="empty">${esc(bad(r))}</p>`; return; }
-    N.people = r.people; N.items = r.items; annDraw();
+    N.people = r.people; N.items = r.items; N.line = r.line; annDraw();
   }
   function annDraw() {
     const e = N.edit, head = `<div class="sg">${[['new', e ? '修改公告' : '新增公告'], ['list', '已發布／排程']].map(([v, t]) => `<button type="button" data-tab="${v}" aria-pressed="${v === N.tab}">${t}</button>`).join('')}</div>`;
@@ -41,11 +41,12 @@
         <div class="field"><label for="nD">活動或截止時間（選填）</label><input type="datetime-local" id="nD" value="${e ? e.due : ''}"></div>
         <div id="nR"${e && e.due ? '' : ' hidden'}><div class="field"><label>到期前提醒（可複選，早上 9 點發送）</label>${pl('rem', [[0, '當天'], [1, '前 1 天'], [3, '前 3 天'], [7, '前 1 週']], e ? e.remind : [1])}</div>${ck('nC', '放進行事曆', e ? e.cal : true)}</div>
         ${ck('nK', '要求回覆「我已閱讀」', e ? e.ack : false)}
+        ${N.line ? ck('nL', `重要公告：同時用 LINE 發送${N.line.limit ? `（本月已用 ${N.line.used}／${N.line.limit} 則）` : ''}`, e ? e.line : false) : ''}
         <div id="nP"></div><button class="submit" id="nS">預覽</button>${e ? '<button type="button" class="link" data-back>放棄修改</button>' : ''}</form>`;
       return;
     }
     P.ann.innerHTML = head + (N.items.map(a => `<div class="ci" data-id="${esc(a.id)}" style="border-left-color:${a.status === '排程' ? '#B87A00' : a.status === '已發布' ? '#0E7C86' : '#8A94A6'}"><small><span>${a.status === '排程' ? '預定 ' : ''}${at(a.when)}</span><b style="display:inline">${esc(a.status)}</b></small>
-      <b>${esc(a.title)}</b><p>${esc(a.body)}</p><p>對象：${esc(a.toText)}${a.due ? `\n時間：${at(a.due)}` : ''}${a.total ? `\n已讀 ${a.total - a.unread.length}／${a.total} 人${a.unread.length ? `\n還沒讀：${esc(a.unread.join('、'))}` : ''}` : ''}</p>
+      <b>${esc(a.title)}</b><p>${esc(a.body)}</p><p>對象：${esc(a.toText)}${a.due ? `\n時間：${at(a.due)}` : ''}${a.total ? `\n已讀 ${a.total - a.unread.length}／${a.total} 人${a.unread.length ? `\n還沒讀：${esc(a.unread.join('、'))}` : ''}` : ''}${a.lineNote ? `\nLINE：${esc(a.lineNote)}` : a.line && a.status === '排程' ? '\nLINE：發布時同時發送' : ''}</p>
       <div class="acts">${a.status === '排程' ? '<button class="link" data-ed>修改</button><button class="link" data-x>取消排程</button>' : a.status === '已發布' ? `${a.unread.length ? '<button class="link" data-nu>再提醒沒讀的人</button>' : ''}<button class="link" data-x>撤回</button>` : ''}</div></div>`).join('') || '<p class="empty">還沒有公告</p>');
   }
   P.ann.addEventListener('input', e => { if (e.target.id === 'nD') $('nR').hidden = !e.target.value; if (e.target.closest('#nf')) { $('nP').innerHTML = ''; delete $('nS').dataset.go; $('nS').textContent = '預覽'; } });
@@ -66,19 +67,20 @@
   P.ann.addEventListener('submit', async e => {
     e.preventDefault(); hideMsg();
     const f = P.ann, later = val(f, 'when')[0] === 'later', some = val(f, 'to')[0] === 'some', due = $('nD').value, s = $('nS');
-    const d = { id: N.edit ? N.edit.id : undefined, title: $('nT').value.trim(), body: $('nB').value.trim(), to: some ? picked(f) : undefined, when: later ? $('nA').value : '', due, remind: due ? val(f, 'rem').map(Number) : [], cal: $('nC').checked, ack: $('nK').checked };
+    const d = { id: N.edit ? N.edit.id : undefined, title: $('nT').value.trim(), body: $('nB').value.trim(), to: some ? picked(f) : undefined, when: later ? $('nA').value : '', due, remind: due ? val(f, 'rem').map(Number) : [], cal: $('nC').checked, ack: $('nK').checked, line: !!($('nL') && $('nL').checked) };
     if (!d.title) return showMsg('請填寫公告標題。', 'error');
     if (some && !d.to.length) return showMsg('請選擇公告對象。', 'error');
     if (later && !d.when) return showMsg('請選擇發布時間。', 'error');
     if (!s.dataset.go) {
-      const n = some ? d.to.length : N.people.length;
-      $('nP').innerHTML = `<div class="pv2"><b>【公司公告】${esc(d.title)}</b>\n${esc(d.body)}${due ? `\n時間：${at(due)}` : ''}\n\n<b>發給 ${n} 人，${later ? at(d.when) + ' 發布' : '立即發布'}</b></div>`;
+      const n = some ? d.to.length : N.people.length, L = d.line && N.line, left = L && L.limit ? L.limit - L.used : null;
+      if (!later && left !== null && left < n) return showMsg(`LINE 本月只剩 ${Math.max(0, left)} 則，這次需要 ${n} 則。請取消勾選 LINE，或減少對象。`, 'error');
+      $('nP').innerHTML = `<div class="pv2"><b>【公司公告】${esc(d.title)}</b>\n${esc(d.body)}${due ? `\n時間：${at(due)}` : ''}\n\n<b>發給 ${n} 人，${later ? at(d.when) + ' 發布' : '立即發布'}</b>${L ? `\nLINE 同時發送：用 ${n} 則${left !== null && !later ? `，發送後剩 ${left - n} 則` : ''}` : ''}</div>`;
       s.dataset.go = 1; s.textContent = later ? '確定排程' : `確定發布給 ${n} 人`; return;
     }
     s.disabled = true; s.textContent = '處理中…';
     const r = await call('annSave', d);
     if (!r.ok) { s.disabled = false; delete s.dataset.go; s.textContent = '預覽'; return showMsg(bad(r), 'error'); }
-    N.edit = null; N.tab = 'list'; await annLoad(); showMsg(r.scheduled ? '已排程，時間到會自動發布。' : `公告已發布給 ${r.sent} 人。`, 'ok');
+    N.edit = null; N.tab = 'list'; await annLoad(); showMsg(r.scheduled ? '已排程，時間到會自動發布。' : `公告已發布給 ${r.sent} 人。${r.line ? `LINE ${r.line}。` : ''}`, r.line && !/^已發送/.test(r.line) ? 'error' : 'ok');
   });
 
   // ---------- 提醒事項 ----------

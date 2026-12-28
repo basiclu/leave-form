@@ -144,6 +144,7 @@
         <select id="type" required></select>
         <p class="hint" id="unitHint"></p>
       </div>
+      <div class="field" id="evBox" hidden><label for="evDate" id="evLabel"></label><input type="date" id="evDate"><p class="hint" id="evHint"></p></div>
       <div class="chips" id="presets" role="group" aria-label="快速選擇時段">
         <button type="button" data-preset="day" aria-pressed="true">整天</button>
         <button type="button" data-preset="am" aria-pressed="false">上午</button>
@@ -287,7 +288,7 @@
   // ===== 請改成你自己的設定 =====
   const LIFF_ID = '2012614693-XYTZzFKD';
   const GAS_URL = 'https://script.google.com/macros/s/AKfycbx2kri46qIVltdSBnYxRrNfKwvwjvkyLAiuUEbSQwqhbdqDSFHjkbNIRCj3cLaE1KT7wg/exec';
-  const APP_VERSION = 'v2.0.0';
+  const APP_VERSION = 'v2.1.0';
   // ==============================
 
   const $ = id => document.getElementById(id);
@@ -392,6 +393,8 @@
   $('type').addEventListener('change', () => {
     const t = types.find(x => x.code === $('type').value);
     $('unitHint').textContent = t ? UNIT_HINT[t.minUnit] || '' : '';
+    $('evBox').hidden = !(t && t.ev);                       // 婚、喪、產、陪產、育兒假：同一事件累計天數
+    if (t && t.ev) { $('evLabel').textContent = t.ev; $('evHint').textContent = t.evHint; }
   });
   document.querySelectorAll('#presets button').forEach(b => b.addEventListener('click', () => preset(b.dataset.preset)));
   $('sDate').addEventListener('change', () => { if ($('eDate').value < $('sDate').value) $('eDate').value = $('sDate').value; });
@@ -400,9 +403,10 @@
     if (!$('type').value) { showMsg('請選擇假別。', 'error'); return; }
     const start = `${$('sDate').value}T${$('sTime').value}`, end = `${$('eDate').value}T${$('eTime').value}`;
     if (end <= start) { showMsg('結束時間必須晚於開始時間。', 'error'); return; }
+    if (!$('evBox').hidden && !$('evDate').value) { showMsg(`請填寫${$('evLabel').textContent}。`, 'error'); return; }
     $('submit').disabled = true; $('submit').textContent = '送出中…';
     try {
-      const r = await api('apply', { type: $('type').value, start, end, reason: $('reason').value, agent: $('agent').value, editId: editingLeave });
+      const r = await api('apply', { type: $('type').value, start, end, reason: $('reason').value, agent: $('agent').value, event: evVal(), editId: editingLeave });
       if (!r.ok) { showMsg(r.error, 'error'); return; }
       $('form').hidden = true;
       const head = r.orig
@@ -414,6 +418,7 @@
     finally { $('submit').disabled = false; $('submit').textContent = editingLeave ? '送出修改' : '送出申請'; }
   });
 
+  const evVal = () => $('evBox').hidden ? '' : $('evDate').value;
   let quoteSeq = 0, quoteTimer = null;
   function requestQuote() {
     clearTimeout(quoteTimer);
@@ -424,7 +429,7 @@
       if (end <= start) { q.className = 'quote err'; q.textContent = '結束時間必須晚於開始時間'; return; }
       q.className = 'quote wait'; q.textContent = '計算中…';
       try {
-        const r = await api('quote', { type: $('type').value, start, end, editId: editingLeave });
+        const r = await api('quote', { type: $('type').value, start, end, event: evVal(), editId: editingLeave });
         if (seq !== quoteSeq) return;
         if (!r.ok && r.error === '不支援的動作') { q.className = 'quote wait'; q.textContent = '送出後顯示請假時數'; return; }
         if (!r.ok) { q.className = 'quote err'; q.textContent = r.error; return; }
@@ -433,14 +438,14 @@
       } catch (err) { if (seq === quoteSeq) { q.className = 'quote wait'; q.textContent = '暫時無法計算，送出時會再檢查'; } }
     }, 350);
   }
-  ['type', 'sDate', 'sTime', 'eDate', 'eTime'].forEach(id => $(id).addEventListener('change', requestQuote));
+  ['type', 'sDate', 'sTime', 'eDate', 'eTime', 'evDate'].forEach(id => $(id).addEventListener('change', requestQuote));
   document.querySelectorAll('#presets button').forEach(b => b.addEventListener('click', requestQuote));
   $('reason').addEventListener('input', () => { const t = $('reason'); t.style.height = '44px'; t.style.height = Math.max(44, t.scrollHeight + 2) + 'px'; });
 
   async function loadLeaveForEdit(id, isEdit) {
     const r = await api('request', { id });
     if (!r.ok) { showMsg(r.error, 'error'); return; }
-    $('type').value = r.type; $('type').dispatchEvent(new Event('change'));
+    $('type').value = r.type; $('type').dispatchEvent(new Event('change')); $('evDate').value = r.event || '';
     if (r.start) { $('sDate').value = r.start.slice(0, 10); $('sTime').value = r.start.slice(11, 16); }
     if (r.end) { $('eDate').value = r.end.slice(0, 10); $('eTime').value = r.end.slice(11, 16); }
     pick($('presets'), 'preset', '');
@@ -725,7 +730,7 @@
   }
   window.addEventListener('load', init);      // 等 cal.js 載入後再啟動
 </script>
-<script src="cal.js?v=200"></script>
-<script src="more.js?v=200"></script>
+<script src="cal.js?v=210"></script>
+<script src="more.js?v=210"></script>
 </body>
 </html>
