@@ -405,7 +405,7 @@
       const head = r.orig
         ? `修改已送出，共 ${r.hoursText || r.hours + ' 小時'}，新單號 ${r.id}。` + (r.origApproved ? `核准前原假單 ${r.orig} 仍然有效。` : `原假單 ${r.orig} 已作廢。`)
         : `已送出，共 ${r.hoursText || r.hours + ' 小時'}，單號 ${r.id}。`;
-      showMsg(head + (r.notified ? '已通知主管簽核，結果會用 LINE 通知您。' : '尚未設定簽核人，請通知 HR。'), 'ok');
+      showMsg(head + (r.notified ? '已通知主管簽核，結果會通知您。' : '尚未設定簽核人，請通知 HR。'), 'ok');
       setTimeout(() => { if (liff.isInClient()) liff.closeWindow(); }, 3000);
     } catch (err) { showMsg('送出失敗，請檢查網路後再試一次。', 'error'); }
     finally { $('submit').disabled = false; $('submit').textContent = editingLeave ? '送出修改' : '送出申請'; }
@@ -548,7 +548,7 @@
       const head = r.orig
         ? `修改已送出，共 ${r.hoursText}，新單號 ${r.id}。` + (r.origApproved ? `核准前原加班單 ${r.orig} 仍然有效。` : `原加班單 ${r.orig} 已作廢。`)
         : `已送出，共 ${r.hoursText}，單號 ${r.id}。`;
-      showMsg(head + (r.notified ? '已通知主管簽核，結果會用 LINE 通知您。' : '尚未設定簽核人，請通知 HR。'), 'ok');
+      showMsg(head + (r.notified ? '已通知主管簽核，結果會通知您。' : '尚未設定簽核人，請通知 HR。'), 'ok');
       setTimeout(() => { if (liff.isInClient()) liff.closeWindow(); }, 3000);
     } catch (err) { showMsg('送出失敗，請檢查網路後再試一次。', 'error'); }
     finally { $('oSave').disabled = false; $('oSave').textContent = editingOt ? '送出修改' : '送出申請'; }
