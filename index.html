@@ -85,6 +85,27 @@
   .compact .submit { min-height: 46px; }
   .daytag { display: inline-block; margin-left: 6px; padding: 0 8px; border-radius: 10px; font-size: 12px; font-weight: 600; background: var(--mist); color: var(--navy); }
   .daytag.off { background: #FBE3D3; color: #B4500E; }
+  /* 通知中心 */
+  .nbadge { display: inline-block; min-width: 20px; padding: 0 6px; border-radius: 10px; background: var(--error); color: #fff;
+    font-size: 13px; font-weight: 700; text-align: center; vertical-align: middle; }
+  .ncat { display: flex; gap: 6px; overflow-x: auto; margin: 0 -16px 10px; padding: 0 16px; }
+  .ncat button { flex: 0 0 auto; min-height: 34px; padding: 0 14px; font: inherit; font-size: 14px; color: var(--navy);
+    background: var(--mist); border: 1px solid var(--line); border-radius: 18px; }
+  .ncat button[aria-pressed="true"] { background: var(--navy); color: #fff; border-color: var(--navy); }
+  .ndate { display: flex; gap: 8px; align-items: center; margin-bottom: 8px; font-size: 13px; color: var(--muted); }
+  .ndate input { flex: 1; min-width: 0; min-height: 38px; padding: 6px 8px; }
+  .nacts { display: flex; justify-content: space-between; margin-bottom: 6px; }
+  .nacts .link { white-space: nowrap; }
+  .nitem { padding: 12px 0; border-top: 1px solid var(--line); display: flex; gap: 10px; }
+  .nitem:first-child { border-top: 0; }
+  .ndot { flex: 0 0 8px; width: 8px; height: 8px; border-radius: 50%; background: var(--navy); margin-top: 7px; }
+  .nitem.read .ndot { background: transparent; }
+  .nitem.read .ntitle { font-weight: 400; color: var(--muted); }
+  .nmain { flex: 1; min-width: 0; }
+  .nmeta { display: flex; justify-content: space-between; gap: 8px; font-size: 12px; color: var(--muted); }
+  .ntag { color: var(--navy); font-weight: 600; }
+  .ntitle { font-weight: 600; margin: 2px 0; }
+  .nbody { font-size: 14px; color: var(--muted); white-space: pre-wrap; }
   .quote { display: flex; flex-wrap: wrap; gap: 0 6px; margin: 0 0 10px; padding: 7px 10px; border-radius: 8px;
     background: #EAF1FA; color: var(--navy); font-size: 13px; font-weight: 600; line-height: 1.45; }
   .quote .after { font-weight: 500; color: var(--ink); }
@@ -149,6 +170,27 @@
       </div>
       <button class="submit" id="submit" type="submit">送出申請</button>
     </form>
+  </div>
+
+  <!-- ========== 通知中心 ========== -->
+  <div id="page-notify" hidden>
+    <h1 style="display:flex;align-items:center;gap:8px;margin:0 2px 12px">通知中心 <span class="nbadge" id="nUnread" hidden></span></h1>
+    <div class="ncat" id="nCat">
+      <button type="button" data-c="all" aria-pressed="true">全部</button>
+      <button type="button" data-c="簽核" aria-pressed="false">簽核</button>
+      <button type="button" data-c="結果" aria-pressed="false">結果</button>
+      <button type="button" data-c="行程" aria-pressed="false">行程</button>
+      <button type="button" data-c="公告" aria-pressed="false">公告</button>
+      <button type="button" data-c="補休" aria-pressed="false">補休</button>
+    </div>
+    <div class="ndate">
+      <input type="date" id="nFrom" aria-label="起"><span>～</span><input type="date" id="nTo" aria-label="迄">
+    </div>
+    <div class="nacts">
+      <button class="link" id="nClear" type="button">清除日期</button>
+      <button class="link" id="nReadAll" type="button">全部標示已讀</button>
+    </div>
+    <ul class="list" id="nList"><li class="empty">讀取中…</li></ul>
   </div>
 
   <!-- ========== 加班 ========== -->
@@ -244,7 +286,7 @@
   // ===== 請改成你自己的設定 =====
   const LIFF_ID = '2012614693-XYTZzFKD';
   const GAS_URL = 'https://script.google.com/macros/s/AKfycbx2kri46qIVltdSBnYxRrNfKwvwjvkyLAiuUEbSQwqhbdqDSFHjkbNIRCj3cLaE1KT7wg/exec';
-  const APP_VERSION = 'v1.5.0';
+  const APP_VERSION = 'v1.6.0';
   // ==============================
 
   const $ = id => document.getElementById(id);
@@ -295,16 +337,11 @@
   const pressed = group => group.querySelector('button[aria-pressed="true"]').dataset.r;
   let tripView = 'new', tripRange = 'day';
 
-  // ---------- 分頁 ----------
-  /**
-   * 依選單傳入的參數決定只顯示哪一個功能：
-   *  行程：無參數＝新增行程；r=day/week/month＝該範圍清單；v=edit＝修改行程；who=all＝全員行程
-   *  出勤：無參數＝忘記打卡；r＝出勤紀錄；who=all＝全員出勤
-   */
   function showPage(page, opt) {
-    ['leave', 'trip', 'punch', 'ot'].forEach(p => { $('page-' + p).hidden = p !== page; });
+    ['leave', 'trip', 'punch', 'ot', 'notify'].forEach(p => { $('page-' + p).hidden = p !== page; });
     hideMsg();
     if (page === 'leave') { document.title = 'LIL-TEC 我要請假'; return; }
+    if (page === 'notify') { document.title = 'LIL-TEC 通知中心'; loadNotify(); return; }
     if (page === 'ot') { document.title = 'LIL-TEC 加班申請'; requestOtQuote(); return; }
     if (page === 'trip') {
       const R = { day: '今日行程', week: '本週行程', month: '本月行程' };
@@ -374,7 +411,6 @@
     finally { $('submit').disabled = false; $('submit').textContent = editingLeave ? '送出修改' : '送出申請'; }
   });
 
-  /** 本次請假時數：表單一有變動就向後端試算（與送出時同一套規則） */
   let quoteSeq = 0, quoteTimer = null;
   function requestQuote() {
     clearTimeout(quoteTimer);
@@ -398,7 +434,6 @@
   document.querySelectorAll('#presets button').forEach(b => b.addEventListener('click', requestQuote));
   $('reason').addEventListener('input', () => { const t = $('reason'); t.style.height = '44px'; t.style.height = Math.max(44, t.scrollHeight + 2) + 'px'; });
 
-  /** 「我的假單」的修改／重新申請：帶入原本的內容 */
   async function loadLeaveForEdit(id, isEdit) {
     const r = await api('request', { id });
     if (!r.ok) { showMsg(r.error, 'error'); return; }
@@ -422,6 +457,44 @@
     document.title = 'LIL-TEC ' + $('formTitle').textContent;
     requestQuote();
   }
+
+  // ---------- 通知中心 ----------
+  let nCat = 'all';
+  async function loadNotify() {
+    $('nList').innerHTML = '<li class="empty">讀取中…</li>';
+    try {
+      const r = await api('notifications', { cat: nCat, from: $('nFrom').value, to: $('nTo').value });
+      if (!r.ok) { $('nList').innerHTML = `<li class="empty">${esc(r.error)}</li>`; return; }
+      const u = $('nUnread'); u.hidden = !r.unread; u.textContent = r.unread;
+      if (!r.items.length) { $('nList').innerHTML = '<li class="empty">沒有通知</li>'; return; }
+      $('nList').innerHTML = r.items.map(n => `
+        <li class="nitem ${n.read ? 'read' : ''}" data-id="${esc(n.id)}">
+          <span class="ndot"></span>
+          <div class="nmain">
+            <div class="nmeta"><span class="ntag">${esc(n.cat)}</span><span>${esc(n.time)}</span></div>
+            <div class="ntitle">${esc(n.title)}</div>
+            <div class="nbody">${esc(n.body)}</div>
+            ${n.link ? `<a href="${esc(n.link)}" style="font-size:14px">開啟</a>` : ''}
+          </div>
+        </li>`).join('');
+      $('nList').querySelectorAll('.nitem').forEach(li => li.addEventListener('click', async () => {
+        if (li.classList.contains('read')) return;
+        li.classList.add('read');
+        const left = [...$('nList').querySelectorAll('.nitem:not(.read)')].length;
+        $('nUnread').hidden = !left; $('nUnread').textContent = left;
+        try { await api('notifyRead', { id: li.dataset.id }); } catch (e) {}
+      }));
+    } catch (err) { $('nList').innerHTML = '<li class="empty">讀取失敗，請稍後再試</li>'; }
+  }
+  document.querySelectorAll('#nCat button').forEach(b => b.addEventListener('click', () => { nCat = b.dataset.c; pick($('nCat'), 'c', nCat); loadNotify(); }));
+  $('nFrom').addEventListener('change', loadNotify);
+  $('nTo').addEventListener('change', loadNotify);
+  $('nClear').addEventListener('click', () => { $('nFrom').value = ''; $('nTo').value = ''; loadNotify(); });
+  $('nReadAll').addEventListener('click', async () => {
+    $('nList').querySelectorAll('.nitem').forEach(li => li.classList.add('read'));
+    $('nUnread').hidden = true;
+    try { await api('notifyRead', {}); } catch (e) {}
+  });
 
   // ---------- 加班 ----------
   let editingOt = null, otTimesTouched = false, otSeq = 0, otTimer = null;
@@ -634,7 +707,7 @@
       if (who && d.viewAll) { ['tWho', 'pWho'].forEach(g => { if ($(g).querySelector(`option[value="${who}"]`)) $(g).value = who; }); }
       const editId = param('edit'), copyId = param('copy');
       if (page === 'ot' && (editId || copyId)) await loadOtForEdit(editId || copyId, !!editId);
-      showPage(['trip', 'punch', 'ot'].includes(page) ? page : 'leave', { r, who: d.viewAll ? who : '', v });
+      showPage(['trip', 'punch', 'ot', 'notify'].includes(page) ? page : 'leave', { r, who: d.viewAll ? who : '', v });
       if ((!page || page === 'leave') && (editId || copyId)) await loadLeaveForEdit(editId || copyId, !!editId);
     } catch (err) {
       $('loading').hidden = true;
