@@ -1,4 +1,4 @@
-// LIL-TEC 行事曆（月、週、全員）、全員出勤、行程同行人員　v2.3.0
+// LIL-TEC 行事曆（月、週、全員）、全員出勤、行程同事　v2.4.0
 (() => {
   const css = `
   .sg{display:flex;background:#E3E8EF;border-radius:10px;padding:3px;margin-bottom:10px}
@@ -28,7 +28,17 @@
   .fl{display:flex;gap:8px;margin-bottom:10px}.st4{display:grid;grid-template-columns:repeat(4,1fr);gap:6px;margin-bottom:12px}.st4 div{background:#fff;border:1px solid var(--line);border-radius:10px;text-align:center;padding:6px 0;font-size:13px;color:#5E6A7F}.st4 b{display:block;font-size:22px;line-height:28px;color:var(--navy)}
   .ar{display:grid;grid-template-columns:1.2fr .7fr .7fr 1.4fr;gap:4px;background:#fff;border:1px solid var(--line);border-radius:10px;padding:10px 12px;margin-bottom:6px;font-size:15px;align-items:center}.ar.hd{background:none;border:0;padding:0 12px;font-size:13px;color:#5E6A7F}.ar em{font-style:normal;font-size:13px;font-weight:700;text-align:right}
   .cy{color:#1E6B45}.cnn{color:#B42318}.cl{color:#5E6A7F}.ct{color:#1D6FD1}
-  .mt label{display:flex;align-items:center;gap:8px;font-weight:400;font-size:15px;margin:0;padding:6px 0;border-top:1px solid var(--line)}.mt label:first-child{border:0}.mt input,.pv input{width:20px;min-height:20px;height:20px;margin:0}.mt em{margin-left:auto;font-style:normal;font-size:13px}.pv{display:flex;align-items:center;gap:8px;margin:0}
+  .pv{display:flex;align-items:center;gap:6px;margin:0 0 6px;font-weight:400}.pv input{width:20px;min-height:20px;height:20px;margin:0}
+  .pk{display:flex;align-items:center;justify-content:space-between;gap:8px;width:100%;min-height:48px;padding:10px 12px;border:1px solid var(--line);border-radius:8px;background:#fff;font:inherit;color:var(--navy);text-align:left}
+  .pk span span{display:flex;gap:12px}.pk i{font-style:normal;color:#5E6A7F;flex:none}.pk b{color:var(--ink);font-weight:600}.pk::after{content:'›';font-size:22px;line-height:1;color:#5E6A7F}
+  .ps{position:fixed;inset:0;z-index:9;background:rgba(16,26,42,.5);display:flex;align-items:flex-end;justify-content:center}
+  .ps>div{background:#fff;width:100%;max-width:480px;max-height:92vh;border-radius:16px 16px 0 0;padding:18px 16px calc(16px + env(safe-area-inset-bottom));display:flex;flex-direction:column;gap:10px}
+  .ps h2{margin:0;font-size:19px}.ps .hint{margin:0;font-size:14px;line-height:1.5;color:#46536A}.ps .hint b{color:var(--ink);margin-right:10px}
+  .mt{overflow-y:auto;flex:1;min-height:0}.mr{display:flex;align-items:center;justify-content:space-between;gap:8px;min-height:60px;border-top:1px solid #E4E9F0}
+  .mr em{display:block;font-style:normal;font-size:13px;line-height:1.4;min-height:18px}.mr strong{display:block;font-weight:600;line-height:1.4}
+  .mr .bt{display:flex;flex:none;align-items:center}.mr button,.mr u{width:58px;min-height:44px;font:inherit;font-size:15px;text-decoration:none}
+  .mr button{border:1px solid var(--line);background:#fff;color:var(--navy);border-radius:8px}.mr .two button:first-child{border-radius:8px 0 0 8px}.mr .two button+button{border-radius:0 8px 8px 0;margin-left:-1px}
+  .mr u{font-size:13px;line-height:1.3;text-align:center;color:#5E6A7F;padding-top:5px}.mr button[aria-pressed=true]{font-weight:700;border-color:var(--navy);background:var(--navy);color:#fff}.mr .two button+button[aria-pressed=true]{background:#DCE8F6;color:var(--navy)}
   .sb input{font-size:12px}`;
   document.head.appendChild(Object.assign(document.createElement('style'), { textContent: css }));
   const main = document.querySelector('main');
@@ -138,7 +148,7 @@
       const own = team.find(j => j.id), solo = i.k === 'an' || i.k === 'rm' || (S.mode === 'month' && !S.all && i.k !== 'co');
       const time = i.k !== 'tr' && i.all ? '整天' : i.k === 'an' || i.k === 'rm' ? i.start : `${i.start}–${i.end}`;
       const tags = team.some(j => j.bad) ? '<span class="tg x">時間衝突：同時段有其他行程或請假</span>' : team.length > 1 && !i.grp || (i.same && team.length === 1 && !i.grp) ? '<span class="tg">可協同：同一天、同一客戶</span>' : '';
-      const sub = [team.map(j => j.sub).find(Boolean), i.mates && i.mates.length && solo ? '同行：' + i.mates.join('、') : ''].filter(Boolean).join('\n');
+      const sub = [team.map(j => j.sub).find(Boolean), i.mates && i.mates.length && solo ? '同行：' + i.mates.join('、') : '', solo && i.cc && i.cc.length ? '通知：' + i.cc.map(nm).filter(Boolean).join('、') : ''].filter(Boolean).join('\n');
       h += `<div class="ci" style="border-left-color:${i.k === 'tr' && (i.same || i.grp) && !solo ? '#1E7F4F' : COL[i.k]}"><small><span>${time}</span><span>${i.pend ? '<b style="color:#A15C00">待簽核</b>' : i.k === 'an' ? '公告' : i.k === 'rm' ? '提醒' + (i.by ? '｜' + esc(i.by) + ' 指派' : '') : [team.some(j => j.late) ? '補登' : '', team.some(j => j.priv) ? '不公開' : ''].filter(Boolean).join('・')}</span></small>
         <b>${solo ? '' : esc(team.map(j => nm(j.emp)).join('、')) + '　'}${esc(i.title)}</b>${sub ? `<p>${esc(sub)}</p>` : ''}${tags}
         ${own ? `<div class="acts">${own.guest ? `<button class="link" data-out="${esc(own.id)}">退出同行</button>` : `<button class="link" data-ed="${esc(own.id)}">修改</button><button class="link" data-rm="${esc(own.id)}">刪除</button>`}</div>` : ''}</div>`;
@@ -184,26 +194,40 @@
   // ---------- 行程表單：同行同事、不公開、客戶名稱建議 ----------
   const place = document.getElementById('tPlace'); place.setAttribute('list', 'tPlaces');
   place.insertAdjacentHTML('afterend', '<datalist id="tPlaces"></datalist>');
-  document.getElementById('tNote').closest('.field').insertAdjacentHTML('afterend', `<div class="field"><label>約同事同行（選填）</label><div class="mt" id="tMates"></div><p class="hint">勾選後會通知對方，並加入他的行事曆。</p></div>
-    <div class="field"><label class="pv"><input type="checkbox" id="tPriv">不公開客戶名稱</label><p class="hint">其他同事只會看到「外出」；GM、HR 與同行的人看得到。</p></div>`);
-  let info = null, picked = new Set(), back = false, aSeq = 0, owner = '';
-  window.tripExtra = () => { if (back) S.day = $('tDate').value; return ({ with: info ? [...picked] : undefined, priv: document.getElementById('tPriv').checked }); };
-  window.tripSet = t => { owner = t && t.emp || me.empId; picked = new Set(t ? t.with || [] : []); document.getElementById('tPriv').checked = !!(t && t.priv); if (!$('page-trip').hidden) mates(); };
-  window.tripMates = () => mates();
+  document.getElementById('tNote').closest('.field').insertAdjacentHTML('afterend', '<div class="field"><label id="tPkL">同事</label><button type="button" class="pk" id="tPick" aria-haspopup="dialog" aria-describedby="tPkL"></button></div>');
+  document.body.insertAdjacentHTML('beforeend', `<div class="ps" id="tSheet" hidden><div role="dialog" aria-modal="true" aria-labelledby="tShT"><h2 id="tShT">選擇同事</h2>
+    <p class="hint"><b>同行</b>一起去，會排進他的行程<span id="tCcHint"><br><b>通知</b>只讓他知道，Email 列席，不占他的時間</span></p><div class="mt" id="tMates"></div><button type="button" class="submit" id="tDone">完成</button></div></div>`);
+  // picked：員工編號 → 1 同行、2 通知
+  let info = null, picked = new Map(), back = false, aSeq = 0, owner = '', items = [], ready = false;
+  const ids = k => [...picked].filter(x => x[1] === k).map(x => x[0]), grow = () => { const n = $('tNote'); n.style.height = 'auto'; if (n.scrollHeight) n.style.height = Math.max(44, n.scrollHeight + 2) + 'px'; };
+  const privHint = () => { $('tPrivHint').hidden = !$('tPriv').checked; };
+  window.tripExtra = () => { if (back) S.day = $('tDate').value; return ({ with: info ? ids(1) : undefined, cc: info && info.cc ? ids(2) : undefined, priv: $('tPriv').checked }); };
+  window.tripSet = t => { owner = t && t.emp || me.empId; picked = new Map([...(t && t.cc || []).map(x => [x, 2]), ...(t && t.with || []).map(x => [x, 1])]); $('tPriv').checked = !!(t && t.priv); privHint(); paint(); if (!$('page-trip').hidden) { grow(); mates(); } };
+  window.tripMates = () => { grow(); mates(); };
   window.tripSaved = () => { if (back) { back = false; showPage('cal', {}); return true; } return false; };
-  async function mates() {
-    const my = ++aSeq, el = $('tMates');
-    if (!info) { try { const r = await api('tripPlaces'); if (r.ok) { info = r; $('tPlaces').innerHTML = r.places.map(p => `<option value="${esc(p)}">`).join(''); } } catch (e) {} }
-    if (!info) { el.innerHTML = '<p class="hint">目前無法讀取同事名單</p>'; return; }
-    const date = $('tDate').value; let items = [];
-    const paint = ready => { el.innerHTML = info.people.filter(p => p.id !== (owner || me.empId)).map(p => {
-      const l = items.filter(i => i.emp === p.id && i.start < $('tEnd').value && i.end > $('tStart').value && !(editingTrip && i.grp === editingTrip)), a = l.find(i => i.k !== 'tr') || l[0];
-      return `<label><input type="checkbox" value="${esc(p.id)}"${picked.has(p.id) ? ' checked' : ''}>${esc(p.label)}<em class="${a ? 'cnn' : 'cy'}">${!ready ? '' : !a ? '有空' : a.k === 'tr' ? `已有行程 ${a.start}–${a.end}` : '請假'}</em></label>`; }).join(''); };
-    paint(false);
-    if (!date) return;
-    try { const r = await api('calData', { from: date, to: date, scope: 'week' }); if (my === aSeq && r.ok) { items = r.items; paint(true); } } catch (e) {}
+  function paint() {
+    const a = ids(1), c = ids(2), nm2 = l => l.map(x => { const p = info && info.people.find(q => q.id === x); return esc(p ? p.short : x); }).join('、'), can = info && info.cc;
+    $('tPick').innerHTML = !a.length && !c.length ? `<span>${can ? '選擇同行或通知的同事' : '選擇同行的同事'}</span>` : `<span>${a.length ? `<span><i>同行</i><b>${nm2(a)}</b></span>` : ''}${c.length ? `<span><i>通知</i><b>${nm2(c)}</b></span>` : ''}</span>`;
+    $('tCcHint').hidden = !can; $('tDone').textContent = a.length || c.length ? `完成（${[a.length ? '同行 ' + a.length : '', c.length ? '通知 ' + c.length : ''].filter(Boolean).join('、')}）` : '完成';
+    if (!info) { $('tMates').innerHTML = '<p class="hint">目前無法讀取同事名單，請稍後再試。</p>'; return; }
+    $('tMates').innerHTML = info.people.filter(p => p.id !== (owner || me.empId)).sort((x, y) => !!x.fix - !!y.fix).map(p => {
+      const l = items.filter(i => i.emp === p.id && i.start < $('tEnd').value && i.end > $('tStart').value && !(editingTrip && i.grp === editingTrip)), z = l.find(i => i.k !== 'tr') || l[0], v = picked.get(p.id);
+      const btn = (k, t) => `<button type="button" data-id="${esc(p.id)}" data-k="${k}" aria-pressed="${v === k}" aria-label="${esc(p.short)} ${t}">${t}</button>`;
+      return `<div class="mr"><span><strong>${esc(p.label)}</strong><em class="${z ? 'cnn' : 'cy'}">${!ready ? '' : !z ? '有空' : z.k === 'tr' ? `已有行程 ${z.start}–${z.end}` : '請假'}</em></span><span class="bt${can && !p.fix ? ' two' : ''}">${btn(1, '同行')}${!can ? '' : p.fix ? '<u>固定<br>通知</u>' : btn(2, '通知')}</span></div>`; }).join('');
   }
-  $('tMates').addEventListener('change', e => { e.target.checked ? picked.add(e.target.value) : picked.delete(e.target.value); });
+  async function mates() {
+    const my = ++aSeq; ready = false; paint();
+    if (!info || !info.cc) { try { const r = await api('tripPlaces'); if (r.ok) { info = r; $('tPlaces').innerHTML = r.places.map(p => `<option value="${esc(p)}">`).join(''); } } catch (e) {} if (my !== aSeq) return; paint(); }
+    const date = $('tDate').value; if (!date || !info) return;
+    try { const r = await api('calData', { from: date, to: date, scope: 'week' }); if (my === aSeq && r.ok) { items = r.items; ready = true; paint(); } } catch (e) {}
+  }
+  const shut = () => { $('tSheet').hidden = true; document.body.style.overflow = ''; $('tPick').focus(); };
+  $('tPick').addEventListener('click', () => { $('tSheet').hidden = false; document.body.style.overflow = 'hidden'; $('tDone').focus({ preventScroll: true }); if (!info) mates(); });
+  $('tSheet').addEventListener('click', e => { if (e.target.id === 'tSheet' || e.target.id === 'tDone') return shut();
+    const b = e.target.closest('[data-k]'); if (!b) return; const { id, k } = b.dataset, y = $('tMates').scrollTop; picked.get(id) === +k ? picked.delete(id) : picked.set(id, +k); paint();
+    $('tMates').scrollTop = y; const n = $('tMates').querySelector(`[data-id="${id}"][data-k="${k}"]`); if (n) n.focus({ preventScroll: true }); });
+  document.addEventListener('keydown', e => { if (e.key === 'Escape' && !$('tSheet').hidden) shut(); });
+  $('tPriv').addEventListener('change', privHint); $('tNote').addEventListener('input', grow);
   ['tDate', 'tStart', 'tEnd'].forEach(i => $(i).addEventListener('change', mates));
   function openTrip(t) {
     showPage('trip', {}); resetTripForm(); back = true;

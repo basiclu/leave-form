@@ -46,6 +46,10 @@
   select:focus, input:focus, textarea:focus, button:focus-visible { outline: 2px solid var(--navy); outline-offset: 1px; }
   .pair { display: grid; grid-template-columns: 1.4fr 1fr; gap: 8px; }
   .duo { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+  #tripForm { padding: 18px 16px; } #tripForm .field { margin-bottom: 16px; } #tripForm h1 { margin-bottom: 14px; }
+  .dtt { display: grid; grid-template-columns: 154px 1fr 1fr; gap: 8px; } .dtt > * { min-width: 0; }
+  .dtt select { appearance: none; -webkit-appearance: none; text-align: center; text-align-last: center; padding: 10px 4px; }
+  .lrow { display: flex; justify-content: space-between; align-items: center; } #tNote { display: block; min-height: 44px; overflow: hidden; resize: none; }
   .chips { display: flex; gap: 8px; margin-bottom: 14px; }
   .chips button { flex: 1; min-height: 40px; font: inherit; font-size: 14px; color: var(--navy);
     background: var(--mist); border: 1px solid var(--line); border-radius: 20px; }
@@ -236,13 +240,11 @@
   <div id="page-trip" hidden>
     <form id="tripForm" novalidate>
       <h1 id="tripTitle">登錄行程</h1>
-      <div class="field"><label for="tDate">日期</label><input type="date" id="tDate"></div>
-      <div class="field">
-        <label for="tStart">時間</label>
-        <div class="duo"><select id="tStart" aria-label="開始時間"></select><select id="tEnd" aria-label="結束時間"></select></div>
-      </div>
-      <div class="field"><label for="tPlace">地點／客戶</label><input id="tPlace" maxlength="60" placeholder="例如：台積電竹科 F12"></div>
-      <div class="field"><label for="tNote">內容</label><textarea id="tNote" maxlength="200" placeholder="例如：CCTV 系統安裝驗收"></textarea></div>
+      <div class="field"><label for="tDate">日期與時間</label>
+        <div class="dtt"><input type="date" id="tDate"><select id="tStart" aria-label="開始時間"></select><select id="tEnd" aria-label="結束時間"></select></div></div>
+      <div class="field"><div class="lrow"><label for="tPlace">地點／客戶</label><label class="pv"><input type="checkbox" id="tPriv">不公開</label></div>
+        <input id="tPlace" maxlength="60" placeholder="例如：台積電竹科 F12"><p class="hint" id="tPrivHint" hidden>其他同事只會看到「外出」；GM、HR、同行和被通知的人看得到。</p></div>
+      <div class="field"><label for="tNote">內容</label><textarea id="tNote" rows="1" maxlength="200" placeholder="例如：CCTV 系統安裝驗收"></textarea></div>
       <button class="submit" id="tSave" type="submit">儲存行程</button>
       <p class="hint" id="tViewHint" hidden></p>
       <button class="link" id="tCancel" type="button" hidden>取消修改</button>
@@ -294,7 +296,7 @@
   // ===== 請改成你自己的設定 =====
   const LIFF_ID = '2012614693-XYTZzFKD';
   const GAS_URL = 'https://script.google.com/macros/s/AKfycbx2kri46qIVltdSBnYxRrNfKwvwjvkyLAiuUEbSQwqhbdqDSFHjkbNIRCj3cLaE1KT7wg/exec';
-  const APP_VERSION = 'v2.3.0';
+  const APP_VERSION = 'v2.4.0';
   // ==============================
 
   const $ = id => document.getElementById(id);
