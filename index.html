@@ -296,7 +296,7 @@
   // ===== 請改成你自己的設定 =====
   const LIFF_ID = '2012614693-XYTZzFKD';
   const GAS_URL = 'https://script.google.com/macros/s/AKfycbx2kri46qIVltdSBnYxRrNfKwvwjvkyLAiuUEbSQwqhbdqDSFHjkbNIRCj3cLaE1KT7wg/exec';
-  const APP_VERSION = 'v2.4.0';
+  const APP_VERSION = 'v2.5.0';
   // ==============================
 
   const $ = id => document.getElementById(id);
@@ -529,9 +529,14 @@
             <div class="nbody">${esc(n.body)}</div>
             ${n.link ? `<a href="${esc(n.link)}" style="font-size:14px">開啟</a>` : ''}
             ${n.ack ? '<button type="button" class="link" data-ack>我已閱讀</button>' : ''}
+            ${n.rem ? `<button type="button" class="link" data-rem="${esc(n.rem)}">完成</button>` : ''}
           </div>
         </li>`).join('');
       $('nList').querySelectorAll('.nitem').forEach(li => li.addEventListener('click', async e => {
+        if (e.target.dataset.rem) {
+          e.target.disabled = true; const d = await api('remAct', { id: e.target.dataset.rem, act: 'done' }).catch(() => ({ ok: false, error: '連線失敗，請再試一次。' }));
+          showMsg(d.ok ? '已完成，不再提醒。' : d.error, d.ok ? 'ok' : 'error'); return loadNotify();
+        }
         const ack = li.querySelector('[data-ack]');             // 需回覆的公告：按「我已閱讀」才算已讀
         if (li.classList.contains('read') || (ack && e.target !== ack)) return;
         if (ack) ack.remove();
